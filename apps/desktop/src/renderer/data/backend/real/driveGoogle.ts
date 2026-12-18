@@ -87,6 +87,8 @@ const ERRORS: Readonly<Record<string, string>> = {
   token_expired: "google_not_connected",
   google_not_connected: "google_not_connected",
   already_linked: "already_linked",
+  // Sviluppo prodotti, fetta 5 (review della #228): la madre o la cartella di un traguardo di un altro progetto.
+  folder_in_use: "folder_in_use",
   link_expired: "link_expired",
   unavailable: "invalid: unavailable",
   google_unavailable: "google_unavailable",

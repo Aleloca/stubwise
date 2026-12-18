@@ -102,10 +102,18 @@ export async function updateDriveSettings(
     }
   }
   if (Object.keys(set).length > 0) {
-    await deps.db.transaction(async (tx) => {
-      const [p] = await tx.update(projects).set(set).where(eq(projects.id, projectId)).returning({ id: projects.id, code: projects.code });
-      if (p) await recordChange(tx, { type: "project.drive_settings_changed", actor, projectId, data: { object: projectObject(p) } });
-    });
+    try {
+      await deps.db.transaction(async (tx) => {
+        const [p] = await tx.update(projects).set(set).where(eq(projects.id, projectId)).returning({ id: projects.id, code: projects.code });
+        if (p) await recordChange(tx, { type: "project.drive_settings_changed", actor, projectId, data: { object: projectObject(p) } });
+      });
+    } catch (error) {
+      // Due PUT insieme sulla stessa madre: l'indice unico la dà a uno solo (review della #228).
+      const e = error as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
+      const c = e.cause ?? e;
+      if (c.code === "23505" && c.constraint_name === "projects_drive_parent_folder_idx") throw PARENT_IN_USE();
+      throw error;
+    }
   }
   return getDriveSettings(deps.db, projectId);
 }
@@ -116,6 +124,8 @@ export async function updateDriveSettings(
  * in Claude di quel progetto), né la madre di un altro progetto (review della
  * #228, 4, decisione dell'orchestratrice).
  */
+const PARENT_IN_USE = () => new DriveError(409, "parent_in_use", "This folder is already used by a project: pick a folder no project links or uses as its parent.");
+
 async function assertParentFree(db: Db, projectId: string, folderId: string): Promise<void> {
   const [linked] = await db.select({ id: driveFolderLinks.id }).from(driveFolderLinks).where(eq(driveFolderLinks.googleFolderId, folderId)).limit(1);
   const [otherParent] = await db
@@ -123,7 +133,7 @@ async function assertParentFree(db: Db, projectId: string, folderId: string): Pr
     .from(projects)
     .where(and(eq(projects.driveParentFolderId, folderId), ne(projects.id, projectId)))
     .limit(1);
-  if (linked || otherParent) throw new DriveError(409, "parent_in_use", "This folder is already used by a project: pick a folder no project links or uses as its parent.");
+  if (linked || otherParent) throw PARENT_IN_USE();
 }
 
 // --- Le cartelle dei traguardi (task 7) -----------------------------------

@@ -66,6 +66,13 @@ describe("migrazione 0275: il service account e il progetto", () => {
     await t.db.update(instanceSettings).set({ googleSaKeyEncrypted: null, googleSaEmail: null, googleSaConfiguredAt: null }).where(eq(instanceSettings.id, 1));
   });
 
+  it("una cartella è la madre di un progetto solo (indice unico parziale)", async () => {
+    const parent = `P-${randomUUID()}`;
+    await t.db.update(projects).set({ driveParentFolderId: parent }).where(eq(projects.id, otherProjectId));
+    await expectSqlState(t.db.update(projects).set({ driveParentFolderId: parent }).where(eq(projects.id, projectId)), "23505");
+    await t.db.update(projects).set({ driveParentFolderId: null }).where(eq(projects.id, otherProjectId));
+  });
+
   it("il modello delle sottocartelle nasce vuoto e tiene al più 20 nomi", async () => {
     const [p] = await t.db.select().from(projects).where(eq(projects.id, projectId));
     expect(p!.driveSubfolderTemplate).toEqual([]);

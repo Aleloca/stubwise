@@ -190,6 +190,10 @@ function FolderPicker({
               : t("drive.link.linked", { name: view.name, count: view.fileCount }),
           );
         },
+        // Sviluppo prodotti, fetta 5: una cartella del Drive di un altro progetto non si collega.
+        onError: (error) => {
+          if (error instanceof Error && error.message === "folder_in_use") toast.error(t("drive.link.inUse"));
+        },
       },
     );
   };

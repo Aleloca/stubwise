@@ -72,7 +72,7 @@ beforeEach(async () => {
   resetServiceAccountTokenCache();
   ({ projectId } = await seedRepository(t.db));
   code = `W${randomUUID().replace(/-/g, "").slice(0, 4).toUpperCase()}`;
-  await t.db.update(projects).set({ code, driveParentFolderId: PARENT, driveParentFolderName: "Prodotti", driveSubfolderTemplate: ["Analisi"] }).where(eq(projects.id, projectId));
+  await t.db.update(projects).set({ code, driveParentFolderId: `${PARENT}${randomUUID().slice(0, 8)}`, driveParentFolderName: "Prodotti", driveSubfolderTemplate: ["Analisi"] }).where(eq(projects.id, projectId));
   ownerId = (await t.db.insert(users).values({ email: `${randomUUID()}@x.it`, passwordHash: "x", role: "member", displayName: "Olga" }).returning())[0]!.id;
   await member(ownerId, "project_lead");
 });
@@ -132,7 +132,9 @@ describe("«crea cartella Google» nell'esecutore", () => {
     const env: EffectEnv = { db: t.db, runId: run.id, runNumber: 1, automation, now: new Date().toISOString(), drive: { encryptionKey: KEY, fetchImpl: google } };
     const eff = { kind: "createDriveFolder" as const, stepId: "cf", path: "0", args: { milestoneId: m.id } };
     const first = await executeEffect(eff, env);
-    // La scorciatoia di `automation_effects` (review della #228, 9): rifatto, nessuna chiamata a Google.
+    // La scorciatoia di `automation_effects` (review della #228, 9 e verifica, 5): con il traguardo
+    // SLEGATO dopo la prima esecuzione, senza la scorciatoia il passo rifarebbe il percorso con Google.
+    await t.db.update(driveFolderLinks).set({ milestoneId: null }).where(eq(driveFolderLinks.milestoneId, m.id));
     googleCalls = 0;
     const again = await executeEffect(eff, env);
     expect(googleCalls).toBe(0);

@@ -6652,7 +6652,8 @@
       "cancel": "Annulla",
       "confirm": "Collega la cartella",
       "linked_one": "{{name}} collegata · Lettura di {{count}} file…",
-      "linked_other": "{{name}} collegata · Lettura di {{count}} file…"
+      "linked_other": "{{name}} collegata · Lettura di {{count}} file…",
+      "inUse": "Questa cartella è del Drive di un altro progetto (è una cartella madre o la cartella di un traguardo): collegane un'altra."
     },
     "add": {
       "title": "Aggiungi da Google Drive a {{code}}",
@@ -9616,8 +9617,7 @@
       "google_failed": "Google non l'ha creata.",
       "milestone_not_found": "il traguardo non esiste, o non è di questo progetto.",
       "other": "qualcosa è andato storto.",
-      "milestone_has_folder": "il traguardo ha già una cartella.",
-      "parent_in_use": "la cartella madre del progetto è già usata da un progetto."
+      "milestone_has_folder": "il traguardo ha già una cartella."
     }
   },
   "alerts": {

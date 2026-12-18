@@ -272,18 +272,28 @@ S1–S7, decisioni del maintainer e dell'orchestratrice). Migrazione 0275.
   il registro. **La madre non è una cartella già collegata a un QUALUNQUE
   progetto, né la madre di un altro** (409 `parent_in_use`, review della
   #228): i file di un progetto finirebbero nel Drive, nella ricerca e in
-  Claude dell'altro. Per il resto il confine è l'appartenenza del service
-  account ai Drive condivisi: chi lo configura sceglie dove può scrivere.
+  Claude dell'altro; un indice unico tiene la madre a un progetto solo anche
+  fra due PUT insieme. **E all'inverso**: collegare a MANO la madre di un
+  qualunque progetto, o una cartella del service account di un altro
+  progetto, è 409 `folder_in_use`. Per il resto il confine è l'appartenenza
+  del service account ai Drive condivisi: chi lo configura sceglie dove può
+  scrivere.
 - **Una creazione sola per traguardo, idempotente** (D11,
   `createMilestoneFolder`, l'unico scrittore verso il Drive insieme alle
   funzioni di `packages/google/src/drive.ts`): la riga `pending` di
   `drive_folder_creations` si scrive PRIMA di Google (una per traguardo), e la
   cartella porta nelle `appProperties` il TRAGUARDO: un tentativo rifatto, da
   qualunque porta (bottone, API, automazione) e con qualunque chiave, la
-  ritrova e completa le sottocartelle mancanti. Ogni uscita non riuscita
-  porta la riga a `failed`, e una `pending` più vecchia di 5 minuti (un
-  processo morto) si riprende: nessuna riga orfana blocca il traguardo
-  (review della #228). Una chiave già `done` ridà il suo esito senza Google.
+  ritrova e completa le sottocartelle mancanti (rilette prima di ognuna).
+  Ogni uscita non riuscita porta la riga a `failed`; la creazione tiene un
+  LEASE (`heartbeat_at`, aggiornato dopo ogni chiamata a Google) e una
+  `pending` col battito fermo da più di 2 minuti (un processo morto) si
+  riprende; la chiusura a `done` è guardata sulla stessa riga ancora
+  `pending`, e una creazione ripresa da un'altra non scrive niente: nessuna
+  riga orfana blocca il traguardo, e una lenta non si duplica (review della
+  #228). La stessa chiave riprende solo una creazione fallita. Una chiave già
+  `done` ridà il suo esito senza Google, ma solo se il suo link c'è ancora ed
+  è di quel traguardo.
   Una cartella ritrovata e slegata si RI-LEGA; una legata a un ALTRO
   traguardo non gli si toglie, se ne crea una nuova. Un traguardo eliminato
   a metà dà `milestone_not_found` e la cartella resta su Google: Stubwise non

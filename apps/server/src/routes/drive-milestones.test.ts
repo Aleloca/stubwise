@@ -155,7 +155,10 @@ describe("le impostazioni Drive del progetto (task 5)", () => {
 describe("la cartella del traguardo (task 7)", () => {
   async function withParent() {
     const p = await project();
-    await db.update(projects).set({ driveParentFolderId: PARENT, driveParentFolderName: "Prodotti", driveSubfolderTemplate: ["Analisi", "Offerte"] }).where(eq(projects.id, p.id));
+    // Una madre per progetto (indice unico, review della #228), che il Google finto conosce.
+    const parent = `1Wp${randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    folders[parent] = {};
+    await db.update(projects).set({ driveParentFolderId: parent, driveParentFolderName: "Prodotti", driveSubfolderTemplate: ["Analisi", "Offerte"] }).where(eq(projects.id, p.id));
     return p;
   }
   const milestone = async (projectId: string, name = `Lancio ${randomUUID().slice(0, 4)}`) => (await db.insert(milestones).values({ projectId, name }).returning())[0]!;
@@ -301,7 +304,7 @@ describe("review della #228 (server)", () => {
 
   it("15: una cartella collegata a mano già sul traguardo esce con `viaServiceAccount: false` (200, existing)", async () => {
     const p = await project();
-    await db.update(projects).set({ driveParentFolderId: PARENT }).where(eq(projects.id, p.id));
+    await db.update(projects).set({ driveParentFolderId: freshParent() }).where(eq(projects.id, p.id));
     const [m] = await db.insert(milestones).values({ projectId: p.id, name: "Brief" }).returning();
     await db.insert(driveFolderLinks).values({ projectId: p.id, googleFolderId: `m-${randomUUID()}`, name: "A mano", milestoneId: m!.id });
     const res = await call(adminCookie, "POST", `/projects/${p.id}/milestones/${m!.id}/drive-folder`);
@@ -316,6 +319,14 @@ describe("review della #228 (server)", () => {
     const res = await call(adminCookie, "GET", `/projects/pulses?projectIds=${p.id}`);
     const item = (res.json() as { items: { nextMilestone: { id: string; driveFolder: unknown } | null }[] }).items[0]!;
     expect(item.nextMilestone).toMatchObject({ id: m!.id, driveFolder: { name: "Cartella" } });
+  });
+
+  it("1 (verifica): due PUT insieme sulla stessa madre per due progetti: uno solo la prende, l'altro 409 `parent_in_use`", async () => {
+    const [a, b] = [await project(), await project()];
+    const parent = freshParent();
+    const results = await Promise.all([a, b].map((p) => call(adminCookie, "PUT", `/projects/${p.id}/drive/settings`, { parentFolder: parent })));
+    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect(results.find((r) => r.statusCode === 409)!.json()).toMatchObject({ code: "parent_in_use" });
   });
 });
 

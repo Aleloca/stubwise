@@ -101,8 +101,13 @@ export type RecordFolderCreated = (
 export const MILESTONE_PROPERTY = "stubwiseMilestone";
 export const CREATION_PROPERTY = "stubwiseCreation";
 
-/** Dopo quanto una creazione `pending` si considera abbandonata (un processo morto, un errore non gestito). */
-export const DRIVE_CREATION_STALE_MS = 5 * 60_000;
+/**
+ * Il LEASE di una creazione (review della #228): il battito (`heartbeat_at`)
+ * si aggiorna dopo ogni chiamata a Google; una `pending` col battito più
+ * vecchio di così è abbandonata (un processo morto) e si riprende. Una viva,
+ * anche lenta, batte e non si riprende.
+ */
+export const DRIVE_CREATION_STALE_MS = 2 * 60_000;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -113,8 +118,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * IDEMPOTENTE:
  * - la riga `pending` si scrive PRIMA di Google, una sola per traguardo; ogni
  *   uscita non riuscita la porta a `failed` (anche un errore inatteso), e una
- *   `pending` più vecchia di {@link DRIVE_CREATION_STALE_MS} (un processo
- *   morto) si considera abbandonata e si riprende (review della #228, 1);
+ *   `pending` col battito più vecchio di {@link DRIVE_CREATION_STALE_MS} (un
+ *   processo morto) si considera abbandonata e si riprende (review della
+ *   #228); la chiusura a `done` è guardata sulla STESSA riga ancora
+ *   `pending`: una creazione ripresa da un'altra non scrive, e ridà l'esito
+ *   della vincente;
  * - la cartella porta nelle `appProperties` il TRAGUARDO: un tentativo rifatto,
  *   da qualunque porta e con qualunque chiave, la ritrova e completa le
  *   sottocartelle che mancano;
@@ -151,11 +159,17 @@ export async function createMilestoneFolder(
   const linked = await folderOfMilestone(db, m.id);
   if (linked) return { ok: true, folder: linked, existing: true };
 
-  // La stessa chiave già fatta: il suo esito, senza Google (review 7).
+  // La stessa chiave già fatta: il suo esito, senza Google (review 7). Ma solo se
+  // il suo link c'è ancora ed è di QUESTO traguardo; se no la chiave non vale
+  // più e si rifà il percorso normale (review della #228, 4).
   const [same] = await db.select().from(driveFolderCreations).where(eq(driveFolderCreations.idempotencyKey, input.idempotencyKey));
-  if (same?.status === "done" && same.folderLinkId) {
-    const folder = await folderOfLink(db, same.folderLinkId);
-    if (folder) return { ok: true, folder, existing: false };
+  if (same?.status === "done") {
+    const [link] = same.folderLinkId ? await db.select().from(driveFolderLinks).where(eq(driveFolderLinks.id, same.folderLinkId)) : [];
+    if (link && link.milestoneId === m.id) return { ok: true, folder: viewOf(link), existing: false };
+    await db
+      .update(driveFolderCreations)
+      .set({ status: "failed", error: "link_gone", finishedAt: new Date() })
+      .where(and(eq(driveFolderCreations.id, same.id), eq(driveFolderCreations.status, "done")));
   }
 
   const [p] = await db
@@ -164,7 +178,7 @@ export async function createMilestoneFolder(
     .where(eq(projects.id, input.projectId));
   if (!p?.parent) return { ok: false, error: "parent_not_set" };
 
-  // Una `pending` abbandonata (più vecchia della soglia) non blocca più il traguardo.
+  // Una `pending` abbandonata (il battito fermo da più della soglia) non blocca più il traguardo.
   await db
     .update(driveFolderCreations)
     .set({ status: "failed", error: "stale", finishedAt: new Date() })
@@ -172,7 +186,7 @@ export async function createMilestoneFolder(
       and(
         eq(driveFolderCreations.milestoneId, m.id),
         eq(driveFolderCreations.status, "pending"),
-        lt(driveFolderCreations.createdAt, new Date(Date.now() - DRIVE_CREATION_STALE_MS)),
+        lt(driveFolderCreations.heartbeatAt, new Date(Date.now() - DRIVE_CREATION_STALE_MS)),
       ),
     );
   let creationId: string;
@@ -182,8 +196,10 @@ export async function createMilestoneFolder(
       .values({ projectId: input.projectId, milestoneId: m.id, requestedBy: input.requestedBy, via: input.via, idempotencyKey: input.idempotencyKey })
       .onConflictDoUpdate({
         target: driveFolderCreations.idempotencyKey,
-        set: { status: "pending", error: null, finishedAt: null, createdAt: new Date() },
-        setWhere: sql`${driveFolderCreations.status} <> 'done'`,
+        set: { status: "pending", error: null, finishedAt: null, createdAt: new Date(), heartbeatAt: new Date() },
+        // La stessa chiave riprende solo una creazione FALLITA (una pending viva non si tocca:
+        // quella stantia è già stata chiusa `failed` qui sopra; review della #228, 3).
+        setWhere: sql`${driveFolderCreations.status} = 'failed'`,
       })
       .returning({ id: driveFolderCreations.id });
     if (!row) return { ok: false, error: "creation_in_progress" };
@@ -225,10 +241,13 @@ async function createAndLink(
   creationId: string,
 ): Promise<{ ok: true; folder: MilestoneFolder; existing: boolean } | { ok: false; error: DriveCreateError }> {
   const { db } = deps;
+  // Il battito del lease, dopo ogni chiamata a Google (review della #228, 2).
+  const beat = () => db.update(driveFolderCreations).set({ heartbeatAt: new Date() }).where(and(eq(driveFolderCreations.id, creationId), eq(driveFolderCreations.status, "pending")));
   const token = await serviceAccountTokenFor(deps);
   if (!token.ok) return { ok: false, error: token.error };
   const parent = await checkParentFolder(token.accessToken, p.parent, deps);
   if (!parent.ok) return { ok: false, error: parent.error };
+  await beat();
 
   const at = token.accessToken;
   const opts = googleOptions(deps);
@@ -245,10 +264,12 @@ async function createAndLink(
   const googleFolderId =
     usable?.id ??
     (await createDriveFolder({ accessToken: at, name: m.name, parentId: p.parent, appProperties: { [MILESTONE_PROPERTY]: m.id, [CREATION_PROPERTY]: creationId } }, opts)).id;
-  await db.update(driveFolderCreations).set({ googleFolderId }).where(eq(driveFolderCreations.id, creationId));
-  if (p.subfolders.length > 0) {
-    const have = new Set((await listSubfolders({ accessToken: at, parentId: googleFolderId, max: SUBFOLDERS_LIST_MAX }, opts)).map((s) => s.name.toLocaleLowerCase()));
-    for (const name of p.subfolders) if (!have.has(name.toLocaleLowerCase())) await createDriveFolder({ accessToken: at, name, parentId: googleFolderId }, opts);
+  await db.update(driveFolderCreations).set({ googleFolderId, heartbeatAt: new Date() }).where(eq(driveFolderCreations.id, creationId));
+  // Le sottocartelle che mancano: rilette PRIMA di ognuna (un'altra creazione può averne fatte nel frattempo).
+  for (const name of p.subfolders) {
+    const have = (await listSubfolders({ accessToken: at, parentId: googleFolderId, max: SUBFOLDERS_LIST_MAX }, opts)).some((x) => x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (!have) await createDriveFolder({ accessToken: at, name, parentId: googleFolderId }, opts);
+    await beat();
   }
 
   try {
@@ -263,7 +284,7 @@ async function createAndLink(
       let viaServiceAccount = true;
       if (existingLink?.milestoneId === m.id) {
         // Un'altra richiesta l'ha appena legata a questo traguardo: c'era già.
-        await tx.update(driveFolderCreations).set({ status: "done", folderLinkId: existingLink.id, finishedAt: new Date() }).where(eq(driveFolderCreations.id, creationId));
+        await closeDone(tx, creationId, existingLink.id);
         return {
           folder: { linkId: existingLink.id, googleFolderId, name: existingLink.name, url: driveFolderUrl(googleFolderId), viaServiceAccount: existingLink.viaServiceAccount },
           existing: true,
@@ -283,7 +304,7 @@ async function createAndLink(
           .returning({ id: driveFolderLinks.id });
         linkId = link!.id;
       }
-      await tx.update(driveFolderCreations).set({ status: "done", folderLinkId: linkId, finishedAt: new Date() }).where(eq(driveFolderCreations.id, creationId));
+      await closeDone(tx, creationId, linkId);
       const out: MilestoneFolder = { linkId, googleFolderId, name, url: driveFolderUrl(googleFolderId), viaServiceAccount };
       await input.record(tx as unknown as Db, { projectId: input.projectId, folder: out, milestone: m, via: input.via });
       return { folder: out, existing: false };
@@ -294,6 +315,11 @@ async function createAndLink(
     // Nel frattempo qualcuno ha legato un'altra cartella al traguardo (il vincolo per NOME):
     // quella su Google resta (Stubwise non cancella mai su Google).
     if (error instanceof FolderTakenRace || (e?.code === "23505" && e.constraint === "drive_folder_links_milestone_idx")) return { ok: false, error: "milestone_has_folder" };
+    // La riga è stata chiusa come abbandonata mentre lavoravamo: l'esito è quello della vincente.
+    if (error instanceof CreationLost) {
+      const winner = await folderOfMilestone(db, m.id);
+      return winner ? { ok: true, folder: winner, existing: true } : { ok: false, error: "creation_in_progress" };
+    }
     // Il traguardo eliminato a metà: la cartella resta su Google.
     if (e?.code === "23503") return { ok: false, error: "milestone_not_found" };
     throw error;
@@ -304,6 +330,25 @@ async function createAndLink(
 const SUBFOLDERS_LIST_MAX = 100;
 
 class FolderTakenRace extends Error {}
+class CreationLost extends Error {}
+
+/** La chiusura a `done`, guardata sulla STESSA riga ancora `pending` (review della #228, 2). */
+async function closeDone(tx: Db, creationId: string, linkId: string): Promise<void> {
+  const [row] = await tx
+    .update(driveFolderCreations)
+    .set({ status: "done", folderLinkId: linkId, finishedAt: new Date() })
+    .where(and(eq(driveFolderCreations.id, creationId), eq(driveFolderCreations.status, "pending")))
+    .returning({ id: driveFolderCreations.id });
+  if (!row) throw new CreationLost();
+}
+
+const viewOf = (l: typeof driveFolderLinks.$inferSelect): MilestoneFolder => ({
+  linkId: l.id,
+  googleFolderId: l.googleFolderId,
+  name: l.name,
+  url: driveFolderUrl(l.googleFolderId),
+  viaServiceAccount: l.viaServiceAccount,
+});
 
 /** La cartella legata al traguardo, se c'è. */
 export async function folderOfMilestone(db: Db, milestoneId: string): Promise<MilestoneFolder | null> {
@@ -311,10 +356,6 @@ export async function folderOfMilestone(db: Db, milestoneId: string): Promise<Mi
   return l ? { linkId: l.id, googleFolderId: l.googleFolderId, name: l.name, url: driveFolderUrl(l.googleFolderId), viaServiceAccount: l.viaServiceAccount } : null;
 }
 
-async function folderOfLink(db: Db, linkId: string): Promise<MilestoneFolder | null> {
-  const [l] = await db.select().from(driveFolderLinks).where(eq(driveFolderLinks.id, linkId));
-  return l ? { linkId: l.id, googleFolderId: l.googleFolderId, name: l.name, url: driveFolderUrl(l.googleFolderId), viaServiceAccount: l.viaServiceAccount } : null;
-}
 
 /** Il codice e il vincolo di un errore di Postgres (anche dentro la `cause` di Drizzle). */
 function pgError(error: unknown): { code?: string; constraint?: string } | null {
@@ -335,7 +376,7 @@ function pgError(error: unknown): { code?: string; constraint?: string } | null 
 export const recordFolderCreatedByAutomation =
   (ownerId: string): RecordFolderCreated =>
   async (tx, e) => {
-    const [owner] = await tx.select({ email: users.email, isApiKey: users.isApiKey }).from(users).where(eq(users.id, ownerId));
+    const [owner] = await tx.select({ email: users.email, isApiKey: users.isApiKey, isAgent: users.isAgent }).from(users).where(eq(users.id, ownerId));
     // La stessa maschera e lo stesso schema di `recordChange` (review della #228, 8).
     const data = CHANGE_DATA_SCHEMAS["drive.folder_created"]!.parse(
       scrubChangeLogData({ object: { type: "drive_folder", id: e.folder.linkId, label: e.folder.name }, params: { via: e.via, milestone: e.milestone.name } }),
@@ -345,7 +386,7 @@ export const recordFolderCreatedByAutomation =
       actorUserId: owner ? ownerId : null,
       actorEmail: owner?.email ?? "system",
       // Come `recordChange`: una chiave API (un utente di servizio) è `api_key`, si ricava dall'utente.
-      actorKind: !owner ? "system" : owner.isApiKey ? "api_key" : "user",
+      actorKind: !owner ? "system" : owner.isAgent ? "agent" : owner.isApiKey ? "api_key" : "user",
       type: "drive.folder_created",
       projectId: e.projectId,
       subjectKind: data.object.type,

@@ -6652,7 +6652,8 @@
       "cancel": "Cancel",
       "confirm": "Link folder",
       "linked_one": "Linked {{name}} · Reading {{count}} file…",
-      "linked_other": "Linked {{name}} · Reading {{count}} files…"
+      "linked_other": "Linked {{name}} · Reading {{count}} files…",
+      "inUse": "This folder belongs to another project's Drive (it's a parent folder or a milestone folder): link a different one."
     },
     "add": {
       "title": "Add from Google Drive to {{code}}",
@@ -9616,8 +9617,7 @@
       "google_failed": "Google didn't create it.",
       "milestone_not_found": "the milestone doesn't exist, or isn't in this project.",
       "other": "something went wrong.",
-      "milestone_has_folder": "the milestone already has a folder.",
-      "parent_in_use": "the project's parent folder is already used by a project."
+      "milestone_has_folder": "the milestone already has a folder."
     }
   },
   "alerts": {

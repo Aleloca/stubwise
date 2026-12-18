@@ -140,16 +140,17 @@ describe("la cartella Google del traguardo", () => {
     "google_failed",
     "milestone_not_found",
     "milestone_has_folder",
-    "parent_in_use",
   ];
+  // `parent_in_use` NO: lo dà solo il PUT delle impostazioni Drive, mai la creazione del passo (review della #228, 8).
 
-  it("ogni codice delle rotte ha le sue parole, in inglese e in italiano", () => {
+  it("ogni codice della creazione ha le sue parole, in inglese e in italiano; `parent_in_use` non c'è", () => {
     const enErrors = (en.automations as unknown as { driveErrors: Record<string, string> }).driveErrors;
     const itErrors = (it_.automations as unknown as { driveErrors: Record<string, string> }).driveErrors;
     for (const code of CODES) {
       expect(enErrors[code], code).toBeTypeOf("string");
       expect(itErrors[code], code).toBeTypeOf("string");
     }
+    expect(Object.keys(enErrors).filter((k) => k !== "other").sort()).toEqual([...CODES].sort());
   });
 
   it("la motivazione col codice in parole, al condizionale nella prova; un codice ignoto non esce grezzo", () => {

@@ -284,3 +284,41 @@ describe("togliere e aprire un riferimento", () => {
     expect((await call({ cookie: adminCookie }, "GET", `/drive/files/${added.id}`)).statusCode).toBe(200);
   });
 });
+
+describe("sviluppo prodotti, fetta 5: il Drive di un altro progetto non si collega a mano (review della #228)", () => {
+  const folderMeta = { mimeType: "application/vnd.google-apps.folder" };
+
+  it("la madre di un progetto (anche di questo) → 409 `folder_in_use`, niente collegato", async () => {
+    const [a, b] = [await project(), await project()];
+    const parentId = `parent-${randomUUID()}`;
+    await db.update(projects).set({ driveParentFolderId: parentId }).where(eq(projects.id, a.id));
+    metas[parentId] = { ...folderMeta, name: "Prodotti" };
+    const lead = await person();
+    await addMember(app, b.id, lead.id, "project_lead");
+    await addMember(app, a.id, lead.id, "project_lead");
+    for (const target of [b.id, a.id]) {
+      const res = await call(lead.headers, "POST", `/projects/${target}/drive/google/folders`, { googleFolderId: parentId });
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ code: "folder_in_use" });
+    }
+    expect(await db.select().from(driveFolderLinks).where(eq(driveFolderLinks.googleFolderId, parentId))).toEqual([]);
+  });
+
+  it("la cartella del service account di un altro progetto → 409 `folder_in_use`; una normale di un altro progetto si collega", async () => {
+    const [a, b] = [await project(), await project()];
+    const saFolder = `sa-${randomUUID()}`;
+    const manual = `man-${randomUUID()}`;
+    await db.insert(driveFolderLinks).values([
+      { projectId: a.id, googleFolderId: saFolder, name: "Lancio", viaServiceAccount: true },
+      { projectId: a.id, googleFolderId: manual, name: "Brief" },
+    ]);
+    metas[saFolder] = { ...folderMeta, name: "Lancio" };
+    metas[manual] = { ...folderMeta, name: "Brief" };
+    const lead = await person();
+    await addMember(app, b.id, lead.id, "project_lead");
+    const res = await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: saFolder });
+    expect(res.json()).toMatchObject({ code: "folder_in_use" });
+    expect((await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: manual })).statusCode).toBe(201);
+  });
+});
+

@@ -825,6 +825,9 @@ export const projects = pgTable(
     check("projects_stall_active_days_chk", sql`stall_active_days BETWEEN 1 AND 90`),
     check("projects_stall_todo_days_chk", sql`stall_todo_days BETWEEN 1 AND 90`),
     index("projects_archived_idx").on(table.id).where(sql`archived_at IS NOT NULL`),
+    // Sviluppo prodotti, fetta 5 (0275, review della #228): una cartella è la madre di un progetto solo.
+    uniqueIndex("projects_drive_parent_folder_idx").on(table.driveParentFolderId).where(sql`drive_parent_folder_id IS NOT NULL`),
+    check("projects_drive_subfolder_template_chk", sql`cardinality(drive_subfolder_template) <= 20`),
   ],
 );
 
@@ -7603,6 +7606,8 @@ export const driveFolderCreations = pgTable(
     /** Il motivo di un fallimento (un codice, mai una risposta grezza di Google). */
     error: text("error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Il lease (review della #228): aggiornato dopo ogni chiamata a Google; più vecchio di 2 minuti = abbandonata. */
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (table) => [

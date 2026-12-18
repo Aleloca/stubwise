@@ -32,6 +32,10 @@ ALTER TABLE "projects" ADD COLUMN "drive_subfolder_template" text[] DEFAULT '{}'
 --> statement-breakpoint
 ALTER TABLE "projects" ADD CONSTRAINT "projects_drive_subfolder_template_chk" CHECK (cardinality("drive_subfolder_template") <= 20);
 --> statement-breakpoint
+-- Una cartella è la madre di UN progetto solo (review della #228): due PUT
+-- concorrenti non la danno a due progetti.
+CREATE UNIQUE INDEX "projects_drive_parent_folder_idx" ON "projects" ("drive_parent_folder_id") WHERE "drive_parent_folder_id" IS NOT NULL;
+--> statement-breakpoint
 -- La cartella del traguardo (D10): una per traguardo, dello stesso progetto
 -- (FK composta come per il tipo e il cliente delle task). Eliminare il
 -- traguardo slega la cartella, che resta collegata al progetto (S4).
@@ -67,6 +71,10 @@ CREATE TABLE "drive_folder_creations" (
 	"folder_link_id" uuid REFERENCES "drive_folder_links"("id") ON DELETE SET NULL,
 	"error" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	-- Il LEASE della creazione (review della #228): la si aggiorna dopo ogni
+	-- chiamata a Google; una `pending` col battito più vecchio di 2 minuti è
+	-- abbandonata e si riprende.
+	"heartbeat_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"finished_at" timestamp with time zone,
 	CONSTRAINT "drive_folder_creations_via_chk" CHECK ("via" IN ('button', 'automation', 'api')),
 	CONSTRAINT "drive_folder_creations_status_chk" CHECK ("status" IN ('pending', 'done', 'failed')),

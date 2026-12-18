@@ -1,10 +1,10 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { driveFolderCreations, driveFolderLinks, encrypt, instanceSettings, milestones, projects } from "@stubwise/db";
+import { changeLog, driveFolderCreations, driveFolderLinks, encrypt, instanceSettings, milestones, projects, users } from "@stubwise/db";
 import { startTestDb, type TestDb } from "@stubwise/db/testing";
 import type { FetchImpl } from "@stubwise/google";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createMilestoneFolder, type DriveCreationVia, type RecordFolderCreated } from "./drive-folder-create.js";
+import { createMilestoneFolder, recordFolderCreatedByAutomation, type DriveCreationVia, type RecordFolderCreated } from "./drive-folder-create.js";
 import { resetServiceAccountTokenCache } from "./google-service-account.js";
 
 /**
@@ -203,13 +203,13 @@ describe("createMilestoneFolder", () => {
     expect(await create(m.id, { key: "btn-b" })).toMatchObject({ ok: true, existing: false });
   });
 
-  it("1: un errore inatteso porta la riga a `failed`; una `pending` più vecchia di 5 minuti si riprende", async () => {
+  it("1: un errore inatteso porta la riga a `failed`; una `pending` col battito fermo da più di 2 minuti si riprende", async () => {
     const m = await milestone();
     recordFails = 1;
     await expect(create(m.id, { key: "k-x" })).rejects.toThrow();
     expect((await t.db.select().from(driveFolderCreations).where(eq(driveFolderCreations.idempotencyKey, "k-x")))[0]).toMatchObject({ status: "failed" });
     const m2 = await milestone();
-    await t.db.insert(driveFolderCreations).values({ projectId, milestoneId: m2.id, via: "button", idempotencyKey: `dead-${randomUUID()}`, createdAt: new Date(Date.now() - 6 * 60_000) });
+    await t.db.insert(driveFolderCreations).values({ projectId, milestoneId: m2.id, via: "button", idempotencyKey: `dead-${randomUUID()}`, heartbeatAt: new Date(Date.now() - 3 * 60_000) });
     expect(await create(m2.id)).toMatchObject({ ok: true });
     const fresh = await milestone();
     await t.db.insert(driveFolderCreations).values({ projectId, milestoneId: fresh.id, via: "button", idempotencyKey: `live-${randomUUID()}` });
@@ -246,15 +246,67 @@ describe("createMilestoneFolder", () => {
     expect(googleCalls).toBe(0);
   });
 
-  it("7: una chiave già `done` restituisce il suo esito senza chiamare Google", async () => {
+  it("4 (verifica): una chiave `done` col link slegato non vale più: si rifà il percorso e si RI-LEGA, senza `creation_in_progress`", async () => {
     const m = await milestone();
     const first = await create(m.id, { key: "k-done" });
     if (!first.ok) throw new Error("creazione");
     await t.db.update(driveFolderLinks).set({ milestoneId: null }).where(eq(driveFolderLinks.id, first.folder.linkId));
-    googleCalls = 0;
+    const before = creates;
     expect(await create(m.id, { key: "k-done" })).toMatchObject({ ok: true, folder: { linkId: first.folder.linkId } });
+    expect(creates).toBe(before);
+    expect((await t.db.select().from(driveFolderLinks).where(eq(driveFolderLinks.id, first.folder.linkId)))[0]!.milestoneId).toBe(m.id);
+  });
+
+  it("4 (verifica): una chiave `done` col link passato a un ALTRO traguardo non ne ridà la cartella: se ne crea una nuova", async () => {
+    const m = await milestone();
+    const other = await milestone();
+    const first = await create(m.id, { key: "k-moved" });
+    if (!first.ok) throw new Error("creazione");
+    await t.db.update(driveFolderLinks).set({ milestoneId: other.id }).where(eq(driveFolderLinks.id, first.folder.linkId));
+    const again = await create(m.id, { key: "k-moved" });
+    expect(again).toMatchObject({ ok: true, existing: false });
+    expect(again.ok && again.folder.linkId).not.toBe(first.folder.linkId);
+  });
+
+  it("2 (verifica): una creazione lenta col battito fresco non si riprende; un'altra richiesta trova la creazione in corso", async () => {
+    const m = await milestone();
+    let concurrent: Awaited<ReturnType<typeof create>> | null = null;
+    onCreate = async () => {
+      concurrent = await create(m.id, { key: "other" });
+    };
+    expect(await create(m.id, { key: "slow" })).toMatchObject({ ok: true, existing: false });
+    expect(concurrent).toEqual({ ok: false, error: "creation_in_progress" });
+    expect(childrenOf(PARENT)).toHaveLength(1);
+  });
+
+  it("2 (verifica): una creazione chiusa come abbandonata mentre lavorava non scrive il link né il registro", async () => {
+    const m = await milestone();
+    onCreate = async () => {
+      await t.db.update(driveFolderCreations).set({ status: "failed", error: "stale" }).where(eq(driveFolderCreations.idempotencyKey, "lost"));
+    };
+    expect(await create(m.id, { key: "lost" })).toEqual({ ok: false, error: "creation_in_progress" });
+    expect(await t.db.select().from(driveFolderLinks).where(eq(driveFolderLinks.milestoneId, m.id))).toEqual([]);
+    expect(recorded).toEqual([]);
+  });
+
+  it("3 (verifica): la stessa chiave non riprende una pending viva", async () => {
+    const m = await milestone();
+    await t.db.insert(driveFolderCreations).values({ projectId, milestoneId: m.id, via: "button", idempotencyKey: "alive" });
+    expect(await create(m.id, { key: "alive" })).toEqual({ ok: false, error: "creation_in_progress" });
     expect(googleCalls).toBe(0);
   });
+
+  it("6 (verifica): la violazione di `drive_folder_links_project_folder_idx` NON diventa `milestone_has_folder`", async () => {
+    const m = await milestone();
+    const dup: RecordFolderCreated = async (tx, e) => {
+      await tx.insert(driveFolderLinks).values({ projectId, googleFolderId: e.folder.googleFolderId, name: "Doppia" });
+    };
+    await expect(
+      createMilestoneFolder({ db: t.db, encryptionKey: KEY, fetchImpl: google }, { projectId, milestoneId: m.id, requestedBy: null, via: "button", idempotencyKey: randomUUID(), record: dup }),
+    ).rejects.toThrow();
+    expect((await t.db.select().from(driveFolderCreations).where(eq(driveFolderCreations.milestoneId, m.id)))[0]).toMatchObject({ status: "failed" });
+  });
+
 
   it("7: il traguardo eliminato mentre Google crea: `milestone_not_found`, e la cartella resta su Google", async () => {
     const m = await milestone();
@@ -272,3 +324,35 @@ describe("createMilestoneFolder", () => {
   });
 
 });
+
+describe("recordFolderCreatedByAutomation (review della #228, 7)", () => {
+  const entry = async (isApiKey: boolean, isAgent: boolean, milestoneName: string) => {
+    // L'utente agente è uno per istanza (Claude, già nel DB): si usa quello.
+    const [u] = isAgent
+      ? await t.db.select().from(users).where(eq(users.isAgent, true))
+      : await t.db.insert(users).values({ email: `o-${randomUUID()}@x.test`, passwordHash: "x", role: "member", isApiKey }).returning();
+    const linkId = randomUUID();
+    await t.db.transaction((tx) =>
+      recordFolderCreatedByAutomation(u!.id)(tx as unknown as typeof t.db, {
+        projectId,
+        folder: { linkId, googleFolderId: "g", name: "C", url: "u", viaServiceAccount: true },
+        milestone: { id: randomUUID(), name: milestoneName },
+        via: "automation",
+      }),
+    );
+    return (await t.db.select().from(changeLog).where(eq(changeLog.subjectId, linkId)))[0]!;
+  };
+
+  it("actorKind come `recordChange`: utente, chiave API, agente", async () => {
+    expect((await entry(false, false, "M")).actorKind).toBe("user");
+    expect((await entry(true, false, "M")).actorKind).toBe("api_key");
+    expect((await entry(false, true, "M")).actorKind).toBe("agent");
+  });
+
+  it("la stessa maschera: le credenziali in un URL non entrano nel registro", async () => {
+    const e = await entry(false, false, "Vedi https://ada:segreto@example.test/x");
+    expect(JSON.stringify(e.data)).not.toContain("segreto");
+    expect(JSON.stringify(e.data)).toContain("ada:***@");
+  });
+});
+
