@@ -96,13 +96,16 @@ export {
   writeCustomFieldDrafts,
   writeCustomFieldValues,
   writeFieldDrafts,
+  writeFieldDraftsTx,
   writeFieldValues,
   writeFieldValuesTx,
   type CustomFieldTarget,
+  type DraftEntry,
   type ValueEntry,
   type ValueErrorCode,
 } from "./custom-field-writes.js";
 export { DRIVE_READONLY_SCOPE, folderLinkExpiredSql } from "./drive-folder-link.js";
+export { reviewerFor } from "./analysis-reviewer.js";
 
 // --- segnali di progetto condivisi (Fase 4) ---
 //
