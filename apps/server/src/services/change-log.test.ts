@@ -176,3 +176,31 @@ describe("un segreto non entra nel registro (test di sorgente)", () => {
     }
   });
 });
+
+/**
+ * Sviluppo prodotti, fetta 5 (decisione dell'orchestratrice): il registro ha
+ * UNO scrittore, `recordChange` del server; fuori dal server l'unica
+ * eccezione dichiarata e chiusa è `recordFolderCreatedByAutomation`
+ * (`packages/notifications/src/drive-folder-create.ts`), solo per
+ * `drive.folder_created` dal passo d'automazione.
+ */
+describe("gli scrittori del registro fuori dal server (test di sorgente)", () => {
+  const repo = join(import.meta.dirname, "..", "..", "..", "..");
+  const insertsChangeLog = (dir: string): string[] => {
+    const out: string[] = [];
+    for (const name of readdirSync(dir)) {
+      if (name === "node_modules" || name === "dist") continue;
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) out.push(...insertsChangeLog(path));
+      else if (/\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && /insert\(\s*changeLog\s*\)/.test(readFileSync(path, "utf8"))) out.push(path.slice(repo.length + 1));
+    }
+    return out;
+  };
+
+  it("fuori da apps/server solo `drive-folder-create.ts`, e solo per `drive.folder_created`", () => {
+    const outside = [...insertsChangeLog(join(repo, "packages")), ...insertsChangeLog(join(repo, "apps", "worker", "src"))].sort();
+    expect(outside).toEqual(["packages/notifications/src/drive-folder-create.ts"]);
+    const source = readFileSync(join(repo, "packages/notifications/src/drive-folder-create.ts"), "utf8");
+    expect([...source.matchAll(/type:\s*"([a-z_.]+)"/g)].map((m) => m[1]).filter((t) => t!.includes("."))).toEqual(["drive.folder_created"]);
+  });
+});
