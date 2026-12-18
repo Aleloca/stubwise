@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { projectDecisions } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
@@ -128,5 +128,52 @@ describe("registro decisioni: «superata da»", () => {
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ code: "decision_cycle" });
     expect(await supersededByOf(c)).toBeNull();
+  });
+});
+
+// Sviluppo prodotti, fetta 7: la voce per id (la resa dei webhook `decision.*`) e il cursore `before`.
+describe("registro decisioni: una voce per id e le pagine", () => {
+  it("`GET …/decisions/:decisionId`: la voce del progetto; di un altro progetto o inesistente 404", async () => {
+    const id = await decision(projectId, "Una");
+    const res = await app.inject({ method: "GET", url: `/api/projects/${projectId}/decisions/${id}`, headers: { cookie: users.adminCookie } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(projectDecisionSchema.parse(res.json())).toMatchObject({ id, title: "Una" });
+    expect((await app.inject({ method: "GET", url: `/api/projects/${otherProjectId}/decisions/${id}`, headers: { cookie: users.adminCookie } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: `/api/projects/${projectId}/decisions/${randomUUID()}`, headers: { cookie: users.adminCookie } })).statusCode).toBe(404);
+  });
+
+  it("`before=<id dell'ultima>`: 250 voci in pagine da 200, senza buchi né doppioni", async () => {
+    const { projectId: pid } = await seedRepository(testDb.db);
+    await testDb.db.insert(projectDecisions).values(
+      Array.from({ length: 250 }, (_, i) => ({
+        projectId: pid,
+        source: "manual" as const,
+        sourceKey: `manual:${randomUUID()}`,
+        title: `D${i}`,
+        decision: "d",
+        // Metà con la stessa data: lo spareggio è l'id.
+        decidedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i < 125 ? 0 : i)),
+      })),
+    );
+    const page = async (before?: string) => {
+      const res = await app.inject({ method: "GET", url: `/api/projects/${pid}/decisions?limit=200${before ? `&before=${before}` : ""}`, headers: { cookie: users.adminCookie } });
+      expect(res.statusCode, res.body).toBe(200);
+      return (res.json() as { id: string }[]).map((d) => d.id);
+    };
+    const first = await page();
+    const second = await page(first.at(-1));
+    expect(first).toHaveLength(200);
+    expect(second).toHaveLength(50);
+    expect(new Set([...first, ...second]).size).toBe(250);
+    expect(await page(second.at(-1))).toEqual([]);
+  });
+
+  it("`before` di un'altra voce di progetto o inesistente: 400 `invalid_cursor`", async () => {
+    const elsewhere = await decision(otherProjectId, "Altrove");
+    for (const before of [elsewhere, randomUUID()]) {
+      const res = await app.inject({ method: "GET", url: `/api/projects/${projectId}/decisions?before=${before}`, headers: { cookie: users.adminCookie } });
+      expect(res.statusCode, res.body).toBe(400);
+      expect(res.json()).toMatchObject({ code: "invalid_cursor" });
+    }
   });
 });

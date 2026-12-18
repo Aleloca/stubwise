@@ -21,7 +21,7 @@
 - **D-T5:** il registro decisioni resta fuori dalla lettura in blocco. La sua rotta guadagna il cursore `before`.
 - **D-T6:** due livelli di verifica (a) e (b), nessun golden.
 - **D-T7:** i tipi si chiamano `company.*`. La guida dice che corrispondono a `clients`/`clientId` dell'API.
-- **D-T8 (da confermare, scelta di Claude):** i CONTATTI delle aziende non fanno evento. Li vede solo chi gestisce, e un `company.updated` con `["contacts"]` direbbe a una chiave di sola lettura che sono cambiati. L'app li rilegge dalla lettura in blocco se le servono.
+- **D-T8 (approvata da 46):** i CONTATTI delle aziende non fanno evento. Li vede solo chi gestisce, e un `company.updated` con `["contacts"]` direbbe a una chiave di sola lettura che sono cambiati. L'app li rilegge dalla lettura in blocco se le servono.
 
 ## Vincoli globali
 
@@ -233,8 +233,8 @@ Un legame fra progetti diversi oggi non si crea, ma se esistesse ognuna delle du
   - Rotta letterale prima delle parametriche: in `decisions.ts` le POST `/:id/answer` e `/:id/withdraw` non vanno in conflitto, ma la registrazione resta in ordine.
 - `GET /api/decisions?projectId=`: un filtro facoltativo e additivo. La validità del progetto passa dalla visibilità; un progetto invisibile dà un elenco vuoto, come oggi per `taskId`.
 - `OAUTH_USER_ROUTES["GET /api/decisions/:id"] = { allow: true, why: "contenuto dei progetti, filtrato dagli helper con lo scope" }`.
-- `GET /api/projects/:projectId/decisions/:decisionId` → `projectDecisionSchema`, accesso `onProject("member")`, `mcp: decisions.log_entry`.
-- `GET /api/projects/:projectId/decisions?before=`: un cursore opaco su (`createdAt`, `id`) decrescente. La risposta resta un ARRAY (nessuna rottura). Il prossimo cursore va nell'header `X-Next-Cursor`, oppure l'ultimo elemento basta a costruirlo. **Scelta:** il cursore è `base64url({ at, id })` dell'ultimo elemento, e il client lo calcola dalla risposta: nessun header nuovo. La guida dice come.
+- `GET /api/projects/:projectId/decisions/:decisionId` → `projectDecisionSchema`, accesso `onProject("member")`, `mcp: decisions.logEntry`.
+- `GET /api/projects/:projectId/decisions?before=<id dell'ultima voce>` (decisione di 46, 18 dic 2026): il server rilegge quella voce e fa il keyset nell'ORDINE dell'elenco, (`decided_at`, `id`) decrescente. Ruling in esecuzione: 46 aveva scritto `created_at`, ma l'elenco è ordinato da sempre per `decided_at` (l'ordine che le app già leggono), e un keyset su un'altra colonna darebbe pagine con buchi e doppioni. Limite: una voce a cui si corregge `decidedAt` mentre si sfoglia può cambiare pagina; l'app la riceve comunque con `decision.updated`. Le voci del registro non si cancellano, quindi l'id è stabile. Un id che non esiste o è di un altro progetto dà 400 `invalid_cursor`. La risposta resta un ARRAY (nessuna rottura, nessun header) e il client non codifica niente.
 - `GET /api/projects/:projectId/clients/:clientId` → `projectClientSchema`, archiviate comprese, contatti solo a chi gestisce, `mcp: clients.get`.
 
 - [ ] **Passo 1:** i test che falliscono.
@@ -243,6 +243,7 @@ Un legame fra progetti diversi oggi non si crea, ma se esistesse ognuna delle du
   - I contatti mancano a un membro e ci sono per chi gestisce.
   - `projectId` filtra.
   - `before` dà la pagina dopo, senza buchi né doppioni con 250 voci e `limit` 200.
+  - `before` con un id inesistente o di un altro progetto dà 400 `invalid_cursor`.
   - Il token OAuth: `GET /api/decisions/:id` in scope 200, fuori scope 404.
 - [ ] **Passo 2:** i test del server con `STUBWISE_STRICT_RESPONSES=1`, per intero, coi percorsi letterali e `--no-file-parallelism`. Atteso: FAIL.
 - [ ] **Passo 3:** implementare.

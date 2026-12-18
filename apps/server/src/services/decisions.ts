@@ -146,15 +146,30 @@ export async function withdrawDecision(db: Db, viewer: TaskViewer, id: string): 
   return { ok: true, decision: toDecisionView(updated, (await ticketRef(db, updated.ticketId)).projectId, undefined, await automationOriginsOf(db, [updated.automationRunId])) };
 }
 
+/** Il tetto dell'elenco di `GET /api/decisions` (le più recenti). */
+export const DECISION_LIST_CAP = 500;
+
 /** Le decisioni delle task che chi guarda vede, filtrate nella WHERE. */
 export async function listDecisions(
   db: Db,
   viewer: TaskViewer,
-  query: { taskId?: string; askedOfId?: string; open?: boolean },
+  query: {
+    taskId?: string;
+    askedOfId?: string;
+    open?: boolean;
+    /** Sviluppo prodotti, fetta 7: le richieste delle task di un progetto. */
+    projectId?: string;
+    /** Una sola richiesta (la GET di resa dei webhook). */
+    id?: string;
+    /** Il tetto; {@link DECISION_LIST_CAP} se assente. */
+    limit?: number;
+  },
 ): Promise<DecisionRequestView[]> {
   const visible = await visibleTasksCondition(db, viewer);
   const conditions: SQL[] = [];
   if (visible) conditions.push(visible);
+  if (query.id) conditions.push(eq(decisionRequests.id, query.id));
+  if (query.projectId) conditions.push(eq(tickets.projectId, query.projectId));
   if (query.taskId) conditions.push(eq(decisionRequests.ticketId, query.taskId));
   if (query.askedOfId) {
     conditions.push(eq(decisionRequests.askedOfUserId, query.askedOfId === "me" ? viewer.id : query.askedOfId));
@@ -168,7 +183,16 @@ export async function listDecisions(
     .where(and(...conditions))
     // Le più recenti per prime, PRIMA del tetto: a tagliare sono le vecchie.
     .orderBy(desc(decisionRequests.createdAt), desc(decisionRequests.id))
-    .limit(500);
+    .limit(query.limit ?? DECISION_LIST_CAP);
   const origins = await automationOriginsOf(db, rows.map((r) => r.d.automationRunId));
   return rows.map((r) => toDecisionView(r.d, r.projectId, `${r.code}-${r.number}`, origins));
+}
+
+/**
+ * Una richiesta di decisione, se chi guarda vede la sua task (Sviluppo prodotti,
+ * fetta 7: la resa dei webhook `decision_request.*`); `null` altrimenti, come
+ * una che non esiste.
+ */
+export async function getDecision(db: Db, viewer: TaskViewer, id: string): Promise<DecisionRequestView | null> {
+  return (await listDecisions(db, viewer, { id, limit: 1 }))[0] ?? null;
 }

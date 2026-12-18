@@ -357,3 +357,21 @@ describe("Sviluppo prodotti, fetta 3: le aziende con i ruoli", () => {
   });
 });
 
+// Sviluppo prodotti, fetta 7: un'azienda per id (la resa dei webhook `company.*`).
+describe("un'azienda per id", () => {
+  it("archiviata compresa; i contatti solo a chi gestisce; di un altro progetto o inesistente 404", async () => {
+    const c = await create(lead, { name: unique("Fornitrice"), roles: ["supplier"], contacts: [{ kind: "domain", value: "fornitrice.it" }] });
+    expect((await as(lead, "POST", `${base()}/${c.id}/archive`)).statusCode).toBe(200);
+    const byLead = await as(lead, "GET", `${base()}/${c.id}`);
+    expect(byLead.statusCode, byLead.body).toBe(200);
+    expect(byLead.json()).toMatchObject({ id: c.id, roles: ["supplier"] });
+    expect((byLead.json() as Client).archivedAt).not.toBeNull();
+    expect((byLead.json() as Client).contacts).toHaveLength(1);
+    const byDev = await as(dev, "GET", `${base()}/${c.id}`);
+    expect(byDev.statusCode, byDev.body).toBe(200);
+    expect((byDev.json() as Client).contacts).toBeNull();
+    expect((await as(outsider, "GET", `${base()}/${c.id}`)).statusCode).toBe(404);
+    expect((await as(lead, "GET", `${base(otherProjectId)}/${c.id}`)).statusCode).toBe(404);
+    expect((await as(lead, "GET", `${base()}/${randomUUID()}`)).statusCode).toBe(404);
+  });
+});
