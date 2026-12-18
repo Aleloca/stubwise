@@ -12,6 +12,7 @@ import {
   driveMoveResultSchema,
   googleFileChoiceListSchema,
   googleFolderChoiceListSchema,
+  projectDriveSettingsSchema,
 } from "@stubwise/shared";
 import type { CreateDriveFolderInput, DriveFileType, SaveToDriveInput, UpdateDriveFolderInput } from "@stubwise/shared";
 import type { ApiRequest } from "../client.js";
@@ -178,6 +179,23 @@ export function createDriveEndpoints(request: ApiRequest) {
     /** Collega una cartella (`drive.manage`): la sincronizzazione la fa il worker. */
     linkFolder(projectId: string, googleFolderId: string) {
       return request("POST", `/api/projects/${seg(projectId)}/drive/google/folders`, { googleFolderId }, driveFolderLinkSchema);
+    },
+    /**
+     * Sviluppo prodotti, fetta 5: la cartella madre e il modello delle
+     * sottocartelle del progetto, e se il service account dell'istanza c'è
+     * (lettura: chi vede il progetto).
+     */
+    settings(projectId: string) {
+      return request("GET", `/api/projects/${seg(projectId)}/drive/settings`, undefined, projectDriveSettingsSchema);
+    },
+    /**
+     * Cambia madre (un link, un id, o null per toglierla) e modello
+     * (`project.settings.manage`). 400 `invalid_folder_link`/`invalid_subfolders`;
+     * 409 `service_account_missing`, `parent_missing`, `parent_not_folder`,
+     * `parent_not_shared_drive`, `parent_unreachable`; 502 `token_failed`.
+     */
+    updateSettings(projectId: string, patch: { parentFolder?: string | null; subfolders?: string[] }) {
+      return request("PUT", `/api/projects/${seg(projectId)}/drive/settings`, patch, projectDriveSettingsSchema);
     },
     /** Le cartelle collegate a un progetto. */
     folderLinks(projectId: string) {

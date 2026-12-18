@@ -3,6 +3,7 @@ import {
   createAiUsageEndpoints,
   createGitAccountEndpoints,
   createGoogleAppEndpoints,
+  createGoogleServiceAccountEndpoints,
   createInstanceSettingsEndpoints,
   createInstanceStatusEndpoints,
   createUsageEndpoints,
@@ -235,6 +236,8 @@ export function createEndpoints(request: ApiRequest) {
     gitAccounts: createGitAccountEndpoints(request),
     plugins: createPluginEndpoints(request),
     googleApps: createGoogleAppEndpoints(request),
+    // Sviluppo prodotti, fetta 5: il service account Google dell'istanza.
+    googleServiceAccount: createGoogleServiceAccountEndpoints(request),
     instanceSettings: createInstanceSettingsEndpoints(request),
     aiUsage: createAiUsageEndpoints(request),
     // Area 9, F4: lo Stato dell'istanza.
