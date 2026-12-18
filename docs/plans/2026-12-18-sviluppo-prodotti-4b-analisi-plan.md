@@ -68,9 +68,10 @@ nessun server, cwd vuota in tmp.
    granted» (`permission_denials`).
 2. **WebSearch con l'abbonamento** (`apiKeySource: none`, auth OAuth): funziona,
    la ricerca torna con i link.
-3. **WebSearch con la API key: NON PROVATO.** In questa macchina non c'è una
-   chiave API. Va provato prima di accendere l'analisi su un'istanza che usa
-   solo chiavi API (passo 13). Cosa succede se un account non ha WebSearch:
+3. **WebSearch con la API key: NON PROVATO qui** (nessuna chiave su questa
+   macchina). In produzione ci sono 3 abbonamenti e 1 chiave API, tutti
+   accesi: lo scenario `analysis-tools` con la chiave del worker lo lancia 46
+   quando i golden sono pronti (passo 13). Cosa succede se un account non ha WebSearch:
    vedi «Il fornitore senza WebSearch» sotto.
 4. **Senza hook, WebFetch raggiunge la rete interna.** Il CLI fa una sua
    verifica del dominio (chiede a claude.ai) che con `http://127.0.0.1:…`
@@ -197,9 +198,14 @@ La regola si scrive in `docs/invariants/task-analysis.md`.
   esterno a runtime). La regola sta in `webfetch-guard.ts`, testata da sola:
   - solo `http:`/`https:`, nessuna credenziale nell'URL, porta assente, 80 o
     443;
-  - host letterale o risolto con `lookup(host, { all: true, verbatim: true })`:
-    TUTTI gli indirizzi (v4 e v6) devono essere pubblici per
-    `isBlockedAddress` di `@stubwise/notifications` (la regola dei webhook);
+  - host letterale o risolto con `lookup(host, { all: true, verbatim: true })`
+    di `node:dns`, cioè il resolver di SISTEMA del container, lo stesso che usa
+    il fetch del CLI: MAI un resolver esplicito o fisso nel codice di
+    produzione (un resolver diverso da quello del fetch sarebbe un altro
+    rebinding: un nome pubblico per l'hook e interno per il fetch). Nei test il
+    `lookup` si inietta (finto, o un resolver pubblico). TUTTI gli indirizzi (v4
+    e v6) devono essere pubblici per `isBlockedAddress` di
+    `@stubwise/notifications` (la regola dei webhook);
   - nessun indirizzo, un errore, un input inatteso, uno strumento che non è
     WebFetch → **nega** (fail-closed);
   - l'esito va nel log del job (`analysis.fetch_denied` con l'host, mai la
@@ -379,9 +385,9 @@ campo (sopra). Un lavoro in corso → `job_in_flight` (oggi).
 
 ### Le automazioni: Claude incaricato (P5)
 
-Tocca `packages/shared/src/automations` e `apps/worker/src/automations`: area
-di stubwise-54 (fetta 7). **Prima di toccarli il piano chiede a 46 l'ordine
-dei rami**; i passi 9 e 10 sono separati apposta.
+Tocca `packages/shared/src/automations` e `apps/worker/src/automations`. Via
+libera di 46 (18 dic 2026): stubwise-54 sulla fetta 7 non li tocca; l'unico
+punto di contatto sono le migrazioni (lui 0278).
 
 - `assignee` di `createTask` e `updateTask` guadagna `{ claude: true }`
   (additivo, `readerSchema`).
@@ -425,8 +431,9 @@ dei rami**; i passi 9 e 10 sono separati apposta.
 
 ### Migrazioni
 
-Ramo: 0276 e 0277 (stubwise-54 ha anche lui una 0276: chi mergia per
-SECONDO rinumera e dà `when` maggiori di tutto ciò che è in main, passo 15).
+Ramo: 0276 e 0277 (stubwise-54, fetta 7: 0278; l'ordine di merge lo decide
+46, e chi mergia per SECONDO rinumera e dà `when` maggiori di tutto ciò che è
+in main, passo 15).
 
 - **0276_task_analysis** (additiva):
   - `project_task_types.claude_work text not null default 'code'` + CHECK
@@ -463,7 +470,10 @@ Testo (da scrivere al passo 12, qui la sostanza):
    nell'URL come sopra; ogni dubbio nega. Un redirect verso un altro host il
    CLI non lo segue: il modello deve chiederlo con un'altra chiamata, che
    ripassa dall'hook (CLI 2.1.322, da riverificare a ogni aggiornamento col
-   golden `analysis-hostile`). **Rischio residuo dichiarato**: fra la
+   golden `analysis-hostile`). L'hook risolve col resolver di SISTEMA del
+   container (`lookup` di `node:dns`), lo stesso del fetch del CLI, mai con un
+   resolver esplicito: con due resolver diversi un nome potrebbe essere
+   pubblico per l'hook e interno per il fetch. **Rischio residuo dichiarato**: fra la
    risoluzione dell'hook e la connessione del CLI passa un attimo, e un nome
    che cambia risposta in quell'attimo (rebinding) può portare il fetch su un
    indirizzo interno; lo stesso vale per un redirect verso lo stesso nome. Il
@@ -563,9 +573,9 @@ con percorsi espliciti, push. Il giro completo resta di 46.
 8. **Worker, il commento**: i18n, domini, `plainUntrusted`; test che un
    `summary` con markdown e link esca neutralizzato.
 9. **Automazioni, shared** (`{ claude: true }`, `claude_not_analysis`, guida,
-   simulazione) — dopo il via di 46 sull'ordine con stubwise-54.
+   simulazione).
 10. **Automazioni, worker** (effetto, avvio dopo il commit, idempotenza,
-    motivo nel registro dell'esecuzione) — come sopra.
+    motivo nel registro dell'esecuzione).
 11. **Desktop**: impostazioni del tipo (codice/analisi, istruzioni, chi
     rivede: persona o ruolo), bozze con fonti (domini, «Apri la fonte»),
     stime e note come testo, avviso alla chiusura con bozze aperte (dettaglio,
@@ -577,8 +587,9 @@ con percorsi espliciti, push. Il giro completo resta di 46.
     (`meta.provider`), voce del deploy-log «Sviluppo prodotti, fetta 4b»
     (migrazioni, ordine server → SUBITO il worker → caddy, il rollback sopra),
     registro dei rimandi (sotto).
-13. **T1 con la chiave API** (se 46 ne fornisce una, o al rilascio su
-    un'istanza che la usa): fissa il testo di `web_search_unavailable`.
+13. **T1 con la chiave API**: lo scenario `analysis-tools` con la chiave del
+    worker lo lancia 46; dall'esito si fissa il testo di
+    `web_search_unavailable`.
 14. **Golden** `task-analysis` (3 scenari × 3 corse), solo dopo il via.
 15. **Dopo l'unione di main**: ricontrollo della numerazione delle migrazioni
     e del `when` (maggiore di tutto ciò che è in main), rinumerando se la 0276

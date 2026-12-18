@@ -209,6 +209,8 @@ export const agentRunPhase = pgEnum("agent_run_phase", [
   // Lotto 9, voce 2 (a), 0235: il progetto di un appuntamento con più
   // candidati (operazione `mail_classify`, fuori dal tetto della posta).
   "calendar_classify",
+  // Sviluppo prodotti, fetta 4b, 0277: il lavoro di analisi su una task senza codice.
+  "analysis",
 ]);
 
 // Motivo per cui un job è parcheggiato in "held": i valori derivano da
@@ -1666,6 +1668,8 @@ export const aiJobs = pgTable(
     //  "fix"    → salta il triage, va al fix (può ri-fermarsi sul gate del piano);
     //  "execute"→ salta triage E pianificazione, esegue usando plan_text.
     resumeMode: resumeMode("resume_mode"),
+    /** Sviluppo prodotti, fetta 4b (0276): la strada del lavoro, decisa da `startRun` dal tipo della task. */
+    workKind: text("work_kind").$type<"code" | "analysis">().notNull().default("code"),
     // Piano prodotto dalla fase di pianificazione, persistito tra il parcheggio
     // in awaiting_plan_approval e la ripresa in esecuzione (resume_mode="execute").
     planText: text("plan_text"),
@@ -1721,6 +1725,7 @@ export const aiJobs = pgTable(
   (table) => [
     // Lookup dei job di un ticket (storico e dettaglio).
     index("ai_jobs_ticket_id_idx").on(table.ticketId),
+    check("ai_jobs_work_kind_chk", sql`${table.workKind} in ('code', 'analysis')`),
     // Claim del worker: il job in coda più vecchio. Indice parziale, resta
     // minuscolo perché copre solo i job ancora in stato "queued".
     index("ai_jobs_queued_created_at_idx")
@@ -7730,9 +7735,20 @@ export const projectTaskTypes = pgTable(
     createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Sviluppo prodotti, fetta 4b (0276): la strada del lavoro di Claude su una task di questo tipo. */
+    claudeWork: text("claude_work").$type<"code" | "analysis">().notNull().default("code"),
+    /** Le istruzioni per Claude (cosa cercare, quanti concorrenti…), ≤ 4000 caratteri; null = nessuna. */
+    claudeInstructions: text("claude_instructions"),
+    /** Chi rivede dopo un'analisi: una persona… */
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, { onDelete: "set null" }),
+    /** …o un ruolo del progetto (la chiave del preset o l'id del ruolo); al più uno dei due. */
+    reviewerRole: text("reviewer_role"),
   },
   (table) => [
     unique("project_task_types_id_project_unique").on(table.id, table.projectId),
+    check("project_task_types_claude_work_chk", sql`${table.claudeWork} in ('code', 'analysis')`),
+    check("project_task_types_claude_instructions_chk", sql`${table.claudeInstructions} IS NULL OR char_length(${table.claudeInstructions}) <= 4000`),
+    check("project_task_types_reviewer_chk", sql`num_nonnulls(${table.reviewerUserId}, ${table.reviewerRole}) <= 1`),
     uniqueIndex("project_task_types_live_name_idx").on(table.projectId, sql`lower(${table.name})`).where(sql`${table.archivedAt} IS NULL`),
     check("project_task_types_name_chk", sql`btrim(${table.name}) <> '' AND char_length(${table.name}) <= 80`),
   ],
