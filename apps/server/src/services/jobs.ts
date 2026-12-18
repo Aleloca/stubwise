@@ -28,6 +28,7 @@ import {
   prCorrections,
   projectDecisions,
   projects,
+  projectTaskTypes,
   recordDecision,
   repositories,
   ticketRepositories,
@@ -241,9 +242,12 @@ export async function startRun(db: Db, input: StartRunInput): Promise<StartRunRe
       title: tickets.title,
       projectId: tickets.projectId,
       projectName: projects.name,
+      // Sviluppo prodotti, fetta 4b: la strada del lavoro la dice il tipo della task.
+      claudeWork: projectTaskTypes.claudeWork,
     })
     .from(tickets)
     .innerJoin(projects, eq(projects.id, tickets.projectId))
+    .leftJoin(projectTaskTypes, eq(projectTaskTypes.id, tickets.taskTypeId))
     .where(eq(tickets.id, ticketId));
   if (!ticket) return { ok: false, error: "ticket_not_found" };
   if (!actor.permissions.has("runs.start")) return { ok: false, error: "forbidden" };
@@ -257,10 +261,14 @@ export async function startRun(db: Db, input: StartRunInput): Promise<StartRunRe
   const blocker = await openBlockerOf(db, ticketId);
   if (blocker) return { ok: false, error: "blocked_by_open", blockerId: blocker.blockerId };
 
-  const useSavedPlan = ticket.implementationPlan !== null && input.mode !== "ai_plan";
+  // Sviluppo prodotti, fetta 4b: una task di un tipo «analisi» fa lavorare Claude
+  // senza codice. Nessun piano e quindi nessun gate (P3: restano budget,
+  // `runs.start`, blocco e lock); il worker rilegge il tipo al claim.
+  const analysis = ticket.type === "task" && ticket.claudeWork === "analysis";
+  const useSavedPlan = !analysis && ticket.implementationPlan !== null && input.mode !== "ai_plan";
   // resumeMode: "execute" col piano salvato; altrimenti "fix" se withInstructions
   // (riparte dal fix scavalcando il triage), else null (si rifà il triage).
-  const resumeMode = useSavedPlan ? "execute" : input.withInstructions ? "fix" : null;
+  const resumeMode = analysis ? null : useSavedPlan ? "execute" : input.withInstructions ? "fix" : null;
   // planText: il piano salvato in esecuzione diretta, altrimenti azzerato (un
   // piano residuo di un run precedente non deve sopravvivere al re-triage).
   const planText = useSavedPlan ? ticket.implementationPlan : null;
@@ -284,8 +292,7 @@ export async function startRun(db: Db, input: StartRunInput): Promise<StartRunRe
   // SEMPRE: chi clicca "Procedi" su una proposta del sistema non ha letto un
   // piano).
   const needsApproval =
-    (!actor.permissions.has("plans.approve") && !planPreApproved) ||
-    input.requirePlanApproval === true;
+    !analysis && ((!actor.permissions.has("plans.approve") && !planPreApproved) || input.requirePlanApproval === true);
   const status = needsApproval && useSavedPlan ? "awaiting_plan_approval" : "queued";
   const values = {
     status,
@@ -297,6 +304,7 @@ export async function startRun(db: Db, input: StartRunInput): Promise<StartRunRe
     // parcheggiato: se il maintainer rifiuta il piano, la ripianificazione
     // dovrà fermarsi di nuovo sul gate.
     planApprovalRequired: needsApproval,
+    workKind: analysis ? "analysis" : "code",
   } as const;
 
   const result = await db.transaction(async (tx): Promise<StartRunResult> => {

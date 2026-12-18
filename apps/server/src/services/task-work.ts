@@ -126,6 +126,7 @@ export async function loadTaskWorkExtras(
         requestedByUserId: aiJobs.requestedByUserId,
         correctionId: aiJobs.correctionId,
         heldReason: aiJobs.heldReason,
+        workKind: aiJobs.workKind,
         planText: aiJobs.planText,
         planSummary: aiJobs.planSummary,
         failureSummary: aiJobs.failureSummary,
@@ -212,6 +213,7 @@ export async function loadTaskWorkExtras(
         provider: j.providerKind && j.providerLabel ? { kind: j.providerKind, name: j.providerLabel } : null,
         failureSummary: j.failureSummary,
         heldReason: j.heldReason,
+        workKind: j.workKind,
         cancelRequested: j.cancelRequestedAt !== null && (j.status === "triaging" || j.status === "fixing"),
         // Lotto 4 (§7.3): il run in coda su una coda in pausa (`queuedJobBlock`, la regola dello Stato dell'istanza).
         waiting: ((block) => (block ? blockView(block) : null))(queuedJobBlock(j.status, pause)),

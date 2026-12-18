@@ -120749,6 +120749,14 @@
                               }
                             ],
                             "default": null
+                          },
+                          "workKind": {
+                            "default": "code",
+                            "enum": [
+                              "code",
+                              "analysis"
+                            ],
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -120759,6 +120767,7 @@
                           "state",
                           "outcome",
                           "kind",
+                          "workKind",
                           "pr",
                           "provider",
                           "failureSummary",
@@ -121484,6 +121493,14 @@
                               }
                             ],
                             "default": null
+                          },
+                          "workKind": {
+                            "default": "code",
+                            "enum": [
+                              "code",
+                              "analysis"
+                            ],
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -121494,6 +121511,7 @@
                           "state",
                           "outcome",
                           "kind",
+                          "workKind",
                           "pr",
                           "provider",
                           "failureSummary",
@@ -131991,6 +132009,14 @@
                               }
                             ],
                             "default": null
+                          },
+                          "workKind": {
+                            "default": "code",
+                            "enum": [
+                              "code",
+                              "analysis"
+                            ],
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -132001,6 +132027,7 @@
                           "state",
                           "outcome",
                           "kind",
+                          "workKind",
                           "pr",
                           "provider",
                           "failureSummary",
