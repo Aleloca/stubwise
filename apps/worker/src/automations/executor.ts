@@ -1,3 +1,4 @@
+import type { FetchImpl } from "@stubwise/google";
 import { randomUUID } from "node:crypto";
 import {
   automationEffects,
@@ -136,6 +137,10 @@ export interface ExecutorDeps {
   monthlyCostUsdFn?: (db: Db) => Promise<number>;
   /** La scelta degli account del worker per i passi di Claude (review F3, I1). */
   select?: SelectDeps;
+  /** Sviluppo prodotti, fetta 5: la chiave che decifra il service account dell'istanza (assente = il passo della cartella non si esegue). */
+  encryptionKey?: Buffer;
+  /** Solo nei test: il `fetch` verso Google. */
+  googleFetch?: FetchImpl;
 }
 
 /** Il tetto dei tentativi su un errore del provider (review F3, I2): poi il passo fallisce. */
@@ -524,6 +529,7 @@ async function effectEnv(turn: Turn): Promise<EffectEnv> {
     automation: { id: turn.automation.id, code: turn.automation.code, name: turn.automation.name, projectId: turn.automation.projectId, ownerId: turn.automation.ownerId },
     now: turn.now,
     mailbox: { accountId, address: box?.email ?? null },
+    ...(turn.deps.encryptionKey ? { drive: { encryptionKey: turn.deps.encryptionKey, ...(turn.deps.googleFetch ? { fetchImpl: turn.deps.googleFetch } : {}) } } : {}),
   };
 }
 

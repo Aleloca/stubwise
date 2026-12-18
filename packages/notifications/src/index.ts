@@ -400,6 +400,7 @@ export {
   CREATION_PROPERTY,
   MILESTONE_PROPERTY,
   folderOfMilestone,
+  recordFolderCreatedByAutomation,
   serviceAccountTokenFor,
   type DriveCreateError,
   type DriveCreationVia,

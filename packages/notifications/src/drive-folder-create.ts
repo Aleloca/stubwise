@@ -1,7 +1,7 @@
-import { driveFolderCreations, driveFolderLinks, milestones, projects, type Db } from "@stubwise/db";
+import { changeLog, driveFolderCreations, driveFolderLinks, milestones, projects, users, type Db } from "@stubwise/db";
 import { createDriveFolder, findFoldersByAppProperty, GoogleApiError, getFolderForCreation, listSubfolders, type FetchImpl } from "@stubwise/google";
-import { driveFolderUrl } from "@stubwise/shared";
-import { and, eq } from "drizzle-orm";
+import { CHANGE_DATA_SCHEMAS, driveFolderUrl } from "@stubwise/shared";
+import { and, eq, sql } from "drizzle-orm";
 import { serviceAccountAccessToken } from "./google-service-account.js";
 
 /**
@@ -214,3 +214,31 @@ function isUniqueViolation(error: unknown): boolean {
   const e = error as { code?: string; cause?: { code?: string } } | null;
   return e?.code === "23505" || e?.cause?.code === "23505";
 }
+
+/**
+ * Il registro della creazione fatta da un'AUTOMAZIONE (D12), scritto dal
+ * worker. Il registro ha uno scrittore solo, `recordChange` del server; questa
+ * è l'unica eccezione, ristretta a `drive.folder_created` col suo schema e con
+ * chi possiede l'automazione come autore (`via: automation`). Gira dentro la
+ * transazione che collega la cartella.
+ */
+export const recordFolderCreatedByAutomation =
+  (ownerId: string): RecordFolderCreated =>
+  async (tx, e) => {
+    const [owner] = await tx.select({ email: users.email }).from(users).where(eq(users.id, ownerId));
+    const data = CHANGE_DATA_SCHEMAS["drive.folder_created"]!.parse({
+      object: { type: "drive_folder", id: e.folder.linkId, label: e.folder.name },
+      params: { via: e.via, milestone: e.milestone.name },
+    });
+    await tx.insert(changeLog).values({
+      at: sql`clock_timestamp()`,
+      actorUserId: ownerId,
+      actorEmail: owner?.email ?? "system",
+      actorKind: owner ? "user" : "system",
+      type: "drive.folder_created",
+      projectId: e.projectId,
+      subjectKind: data.object.type,
+      subjectId: data.object.id,
+      data,
+    });
+  };
