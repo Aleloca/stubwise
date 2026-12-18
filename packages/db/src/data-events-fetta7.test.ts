@@ -261,6 +261,17 @@ describe("registro decisioni", () => {
   });
 });
 
+describe("registro decisioni: la coalescenza", () => {
+  it("una voce inserita e corretta nella stessa transazione: un solo `decision.recorded`", async () => {
+    await clear();
+    await t.db.transaction(async (tx) => {
+      const [d] = await tx.insert(projectDecisions).values({ projectId, source: "manual", sourceKey: `manual:${randomUUID()}`, title: "t", decision: "d" }).returning();
+      await tx.update(projectDecisions).set({ title: "t corretto" }).where(eq(projectDecisions.id, d!.id));
+    });
+    expect(await types()).toEqual(["decision.recorded"]);
+  });
+});
+
 describe("aziende", () => {
   it("creata, ruoli cambiati, archiviata da sola, riattivata; i contatti non fanno evento (D-T8)", async () => {
     await clear();

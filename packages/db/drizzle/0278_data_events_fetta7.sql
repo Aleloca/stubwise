@@ -23,13 +23,15 @@ ALTER TABLE "data_events" ADD CONSTRAINT "data_events_type_chk" CHECK ("type" IN
 ));
 --> statement-breakpoint
 -- Un evento per oggetto e transazione: un `X.updated` nella transazione che
--- ha già un `X.created` dello stesso oggetto non si scrive (il `data` del
--- created si costruisce all'invio e porta già lo stato); due `X.updated`
--- uniscono i `changes`. Gli altri tipi passano dritti.
+-- ha già la CREAZIONE dello stesso oggetto non si scrive (il `data` della
+-- creazione si costruisce all'invio e porta già lo stato); due `X.updated`
+-- uniscono i `changes`. La creazione è `X.created`, tranne il registro, dove è
+-- `decision.recorded` (review della #229, 1). Gli altri tipi passano dritti.
 CREATE FUNCTION "data_publish_coalesced"(p_type text, p_project uuid, p_object uuid, p_payload jsonb) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
 	v_id uuid;
+	v_created text := CASE p_type WHEN 'decision.updated' THEN 'decision.recorded' ELSE regexp_replace(p_type, '\.updated$', '.created') END;
 BEGIN
 	IF p_project IS NULL OR coalesce(current_setting('stubwise.data_events', true), '') = 'off' THEN
 		RETURN;
@@ -38,7 +40,7 @@ BEGIN
 		IF EXISTS (
 			SELECT 1 FROM "data_events" e
 			WHERE e."dispatched_at" IS NULL AND e."object_id" = p_object AND e."txid" = txid_current()
-				AND e."type" = regexp_replace(p_type, '\.updated$', '.created')
+				AND e."type" = v_created
 		) THEN
 			RETURN;
 		END IF;
