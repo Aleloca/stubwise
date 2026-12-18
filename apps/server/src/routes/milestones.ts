@@ -154,6 +154,69 @@ export async function loadMilestoneWithCounts(
 }
 
 /**
+ * I traguardi di un progetto con l'avanzamento, i valori dei campi e la
+ * cartella, come `GET /api/milestones?projectId=` (anche per la lettura in
+ * blocco, Sviluppo prodotti, fetta 7).
+ */
+export async function listMilestonesWithCounts(
+  db: Db,
+  viewer: ValueViewer,
+  projectId: string,
+  counted: SQL | undefined,
+): Promise<z.infer<typeof milestoneWithCountsSchema>[]> {
+  const rows = await db
+    .select()
+    .from(milestones)
+    .where(eq(milestones.projectId, projectId))
+    // open prima di closed; poi dueDate asc con NULLS LAST; poi name.
+    .orderBy(
+      sql`case when ${milestones.status} = 'open' then 0 else 1 end`,
+      sql`${milestones.dueDate} asc nulls last`,
+      asc(milestones.name),
+    );
+
+  // UNA sola aggregazione per tutto il progetto: i counts di OGNI milestone
+  // in una query (GROUP BY milestone_id, status), poi mappati in memoria.
+  // Niente N+1.
+  const aggRows = await db
+    .select({
+      milestoneId: tickets.milestoneId,
+      status: ticketStatusSql,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(tickets)
+    .where(
+      and(
+        eq(tickets.projectId, projectId),
+        sql`${tickets.milestoneId} is not null`,
+        counted,
+      ),
+    )
+    .groupBy(tickets.milestoneId, ticketStatusSql);
+
+  const countsByMilestone = new Map<string, Counts>();
+  for (const row of aggRows) {
+    if (row.milestoneId === null) continue;
+    let counts = countsByMilestone.get(row.milestoneId);
+    if (!counts) {
+      counts = emptyCounts();
+      countsByMilestone.set(row.milestoneId, counts);
+    }
+    counts.byStatus[row.status] = row.count;
+    counts.total += row.count;
+    if (row.status === COMPLETED_STATUS) counts.completed = row.count;
+  }
+
+  // I valori dei campi di TUTTI i traguardi in una query (D7), non una per traguardo.
+  const fields = await customFieldValuesForMilestones(db, viewer, rows.map((r) => r.id));
+  // Sviluppo prodotti, fetta 5: le cartelle Google dei traguardi, in una query.
+  const folders = await driveFoldersOfMilestones(db, rows.map((r) => r.id));
+  return rows.map((row) =>
+    toPublicMilestoneWithCounts(row, countsByMilestone.get(row.id) ?? emptyCounts(), fields.get(row.id) ?? [], folders.get(row.id) ?? null),
+  );
+}
+
+/**
  * Route delle milestone, registrate sotto /api/milestones. Leggerle basta
  * essere membri del progetto; crearle, modificarle e cancellarle è
  * pianificare i ticket (`tickets.edit`), lavoro quotidiano e non un
@@ -231,60 +294,7 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
         response: { 200: z.array(milestoneWithCountsSchema), 400: errorSchema, ...authErrorResponses },
       },
     },
-    async (request) => {
-      const { projectId } = request.query;
-
-      const rows = await app.db
-        .select()
-        .from(milestones)
-        .where(eq(milestones.projectId, projectId))
-        // open prima di closed; poi dueDate asc con NULLS LAST; poi name.
-        .orderBy(
-          sql`case when ${milestones.status} = 'open' then 0 else 1 end`,
-          sql`${milestones.dueDate} asc nulls last`,
-          asc(milestones.name),
-        );
-
-      // UNA sola aggregazione per tutto il progetto: i counts di OGNI milestone
-      // in una query (GROUP BY milestone_id, status), poi mappati in memoria.
-      // Niente N+1.
-      const aggRows = await app.db
-        .select({
-          milestoneId: tickets.milestoneId,
-          status: ticketStatusSql,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(tickets)
-        .where(
-          and(
-            eq(tickets.projectId, projectId),
-            sql`${tickets.milestoneId} is not null`,
-            countedTickets(request),
-          ),
-        )
-        .groupBy(tickets.milestoneId, ticketStatusSql);
-
-      const countsByMilestone = new Map<string, Counts>();
-      for (const row of aggRows) {
-        if (row.milestoneId === null) continue;
-        let counts = countsByMilestone.get(row.milestoneId);
-        if (!counts) {
-          counts = emptyCounts();
-          countsByMilestone.set(row.milestoneId, counts);
-        }
-        counts.byStatus[row.status] = row.count;
-        counts.total += row.count;
-        if (row.status === COMPLETED_STATUS) counts.completed = row.count;
-      }
-
-      // I valori dei campi di TUTTI i traguardi in una query (D7), non una per traguardo.
-      const fields = await customFieldValuesForMilestones(app.db, request.user!, rows.map((r) => r.id));
-      // Sviluppo prodotti, fetta 5: le cartelle Google dei traguardi, in una query.
-      const folders = await driveFoldersOfMilestones(app.db, rows.map((r) => r.id));
-      return rows.map((row) =>
-        toPublicMilestoneWithCounts(row, countsByMilestone.get(row.id) ?? emptyCounts(), fields.get(row.id) ?? [], folders.get(row.id) ?? null),
-      );
-    },
+    async (request) => listMilestonesWithCounts(app.db, request.user!, request.query.projectId, countedTickets(request)),
   );
 
   app.get(

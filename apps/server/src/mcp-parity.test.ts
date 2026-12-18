@@ -593,7 +593,9 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       name === "key" &&
       (/^\/api\/projects\/:projectId\/fields(\/|$)/.test(r.url) ||
         /(^|\.)customFields\.\[\]\.key$/.test(at) ||
-        (/^\/api\/(tasks\/:ticketId|milestones\/:id)\/fields(\/|$)/.test(r.url) && /^(values|drafts)\.\[\]\.key$/.test(at)));
+        (/^\/api\/(tasks\/:ticketId|milestones\/:id)\/fields(\/|$)/.test(r.url) && /^(values|drafts)\.\[\]\.key$/.test(at)) ||
+        // La lettura in blocco (fetta 7) riporta le definizioni dei campi di `…/fields`.
+        (r.url === "/api/projects/:projectId/bulk" && /^first\.fieldGroups\./.test(at)));
 
     type Op = { requestBody?: { content?: Record<string, { schema?: unknown }> }; responses?: Record<string, { content?: Record<string, { schema?: unknown }> }> };
     async function specAndRedacted() {

@@ -63,6 +63,7 @@ import { outgoingWebhookRoutes } from "./routes/outgoing-webhooks.js";
 import { instanceStatusRoutes } from "./routes/instance-status.js";
 import { projectArchiveRoutes } from "./routes/project-archive.js";
 import { projectClientRoutes } from "./routes/project-clients.js";
+import { projectBulkRoutes } from "./routes/project-bulk.js";
 import { projectTaskTypeRoutes } from "./routes/project-task-types.js";
 import { customFieldRoutes } from "./routes/custom-fields.js";
 import { customFieldValueRoutes } from "./routes/custom-field-values.js";
@@ -1054,6 +1055,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(projectArchiveRoutes, { prefix: "/api/projects" });
   // I clienti di progetto (4 dic 2026): solo rotte `/:projectId/clients…`.
   void app.register(projectClientRoutes, { prefix: "/api/projects" });
+  // Sviluppo prodotti, fetta 7: la lettura in blocco per l'app esterna.
+  void app.register(projectBulkRoutes, { prefix: "/api/projects" });
   void app.register(projectTaskTypeRoutes, { prefix: "/api/projects" });
   void app.register(customFieldRoutes, { prefix: "/api/projects" });
   // API pubbliche, fetta 1 (7 dic 2026): le chiavi API e le chiavi di un progetto.

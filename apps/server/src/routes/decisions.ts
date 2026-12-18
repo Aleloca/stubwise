@@ -30,11 +30,14 @@ function sendClose(reply: FastifyReply, result: CloseResult) {
   }
 }
 
+/** Le chiavi persona delle richieste di decisione (registro, A11 r.1414); le usa anche la lettura in blocco. */
+export const DECISION_PERSON_KEYS: ReadonlySet<string> = new Set(["askedById", "askedOfId", "byId"]);
+
 export async function decisionRoutes(instance: FastifyInstance): Promise<void> {
   const app = instance.withTypeProvider<ZodTypeProvider>();
 
   // Registro, A11 r.1414: chi guarda non riceve l'id di chi non conosce.
-  registerPersonMask(app, new Set(["askedById", "askedOfId", "byId"]));
+  registerPersonMask(app, DECISION_PERSON_KEYS);
 
   app.get(
     "/",
