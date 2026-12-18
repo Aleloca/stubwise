@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { AI_OPERATIONS } from "@stubwise/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentRuns, aiModelSettings } from "./schema.js";
@@ -24,8 +24,15 @@ describe("migrazione 0262", () => {
     await expectSqlState(t.db.insert(agentRuns).values({ operation: "mail_reread_magic", model: "sonnet" } as never), "23514");
   });
 
-  it("il CHECK delle operazioni elenca ESATTAMENTE `AI_OPERATIONS` (la 0262 è l'ultima a riscriverlo), uguale nelle due tabelle", () => {
-    const text = readFileSync(new URL("../drizzle/0262_mail_reread_operation.sql", import.meta.url), "utf8");
+  it("il CHECK delle operazioni elenca ESATTAMENTE `AI_OPERATIONS` nell'ULTIMA migrazione che lo riscrive, uguale nelle due tabelle", () => {
+    // Dalla 0262 l'hanno riscritto altre (la 0279, `task_analysis`): vale l'ultima.
+    const dir = new URL("../drizzle/", import.meta.url);
+    const last = readdirSync(dir)
+      .filter((f) => f.endsWith(".sql"))
+      .sort()
+      .filter((f) => readFileSync(new URL(f, dir), "utf8").includes('ADD CONSTRAINT "agent_runs_operation_chk"'))
+      .at(-1)!;
+    const text = readFileSync(new URL(last, dir), "utf8");
     for (const name of ["agent_runs_operation_chk", "ai_model_settings_operation_chk"]) {
       const match = new RegExp(`"${name}" CHECK \\(operation in \\(([^)]*)\\)\\)`).exec(text);
       const listed = match![1]!.split(",").map((s) => s.trim().replace(/'/g, ""));

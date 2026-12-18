@@ -166,13 +166,29 @@ export function BreakablePath({ path, className = "" }: { path: string; classNam
 
 const PATH = /^[\w.@-]+(\/[\w.@-]+)+\/?$/;
 
+/**
+ * Gli escape di CommonMark (sviluppo prodotti, fetta 4b, review C1): un `\`
+ * davanti a un carattere di punteggiatura ASCII lo rende LETTERALE — niente
+ * corsivo da `\*foo\*`, nessun link da `\[a\](b)`, e il backslash non si vede.
+ * Il testo non fidato del commento di Claude (`plainUntrusted`) arriva così. Il
+ * carattere si protegge (un segnaposto che le espressioni non riconoscono)
+ * prima di cercare la sintassi, e torna carattere quando si scrive il testo.
+ * DENTRO il codice in linea gli escape non valgono (CommonMark): lì il
+ * segnaposto torna `\` più il carattere, com'era scritto (verifica della review, C1).
+ */
+const ESCAPED = /\\([!-/:-@[-`{-~])/g;
+const PROTECTED = /\uE000([0-9a-f]+)\uE001/g;
+const protect = (text: string) => text.replace(ESCAPED, (_, c: string) => `\uE000${c.charCodeAt(0).toString(16)}\uE001`);
+const restore = (text: string) => text.replace(PROTECTED, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+const restoreRaw = (text: string) => text.replace(PROTECTED, (_, h: string) => `\\${String.fromCharCode(parseInt(h, 16))}`);
+
 function inline(
   text: string,
   key: string,
   decorate?: TextDecorator,
   link?: LinkRenderer,
 ): ReactNode[] {
-  const parts = text.split(INLINE);
+  const parts = protect(text).split(INLINE);
   return parts.map((part, i) => {
     const k = `${key}-${i}`;
     if (!part) return null;
@@ -184,7 +200,7 @@ function inline(
       );
     }
     if (/^`.+`$/.test(part)) {
-      const body = part.slice(1, -1);
+      const body = restoreRaw(part.slice(1, -1));
       // Un percorso nel flusso: monospace di sistema, a capo dopo ogni «/».
       if (decorate && PATH.test(body)) {
         return (
@@ -204,9 +220,9 @@ function inline(
     if (anchor) {
       // Un indirizzo interno (`#/…`) lo rende chi sa dove porta (il flusso
       // di Claude): l'etichetta, col suo grassetto, senza i codici decorati.
-      const custom = link?.(anchor[2]!, inline(anchor[1]!, k), k);
+      const custom = link?.(restore(anchor[2]!), inline(anchor[1]!, k), k);
       if (custom !== undefined) return <Fragment key={k}>{custom}</Fragment>;
-      const href = safeHref(anchor[2]!);
+      const href = safeHref(restore(anchor[2]!));
       return href ? (
         <a
           key={k}
@@ -215,16 +231,16 @@ function inline(
           rel="noreferrer noopener"
           className="text-ink underline decoration-ink/40 hover:decoration-ink"
         >
-          {anchor[1]}
+          {restore(anchor[1]!)}
         </a>
       ) : (
-        anchor[1]
+        restore(anchor[1]!)
       );
     }
     if (/^([*_]).+\1$/.test(part)) {
       return <em key={k}>{inline(part.slice(1, -1), k, decorate, link)}</em>;
     }
-    return decorate ? <Fragment key={k}>{decorate(part, k)}</Fragment> : part;
+    return decorate ? <Fragment key={k}>{decorate(restore(part), k)}</Fragment> : restore(part);
   });
 }
 

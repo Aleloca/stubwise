@@ -344,9 +344,21 @@ export async function writeFieldDrafts(
   db: Db,
   actorId: string | null,
   target: CustomFieldTarget,
-  drafts: readonly (ValueEntry & { meta?: Partial<CustomFieldDraftMeta> })[],
+  drafts: readonly DraftEntry[],
 ): Promise<void> {
-  await db.transaction(async (tx) => {
+  await db.transaction((tx) => writeFieldDraftsTx(tx, actorId, target, drafts));
+}
+
+/** Una bozza da scrivere: il valore (o le righe) e il suo meta (fonti, stima, nota, fornitore). */
+export type DraftEntry = ValueEntry & { meta?: Partial<CustomFieldDraftMeta> };
+
+/**
+ * Le stesse bozze dentro la transazione del chiamante (sviluppo prodotti,
+ * fetta 4b): la fine di un'analisi scrive bozze, stato, assegnatario e
+ * commento in UNA transazione.
+ */
+export async function writeFieldDraftsTx(tx: Tx, actorId: string | null, target: CustomFieldTarget, drafts: readonly DraftEntry[]): Promise<void> {
+  {
     const locked = await lockTarget(tx, target);
     const byKey = await fieldsForKeys(tx, locked, drafts.map((d) => d.key));
     const fields = drafts.map((d) => fieldFor(byKey, d.key));
@@ -369,7 +381,7 @@ export async function writeFieldDrafts(
       if (row) await tx.update(customFieldValues).set(draft).where(eq(customFieldValues.id, row.id));
       else await tx.insert(customFieldValues).values({ projectId: locked.projectId, ...ownerOf(target), fieldId: field.id, ...draft });
     }
-  });
+  }
 }
 
 /** Le righe con una bozza dei campi vivi del bersaglio, per chiave (tutte senza chiavi). */

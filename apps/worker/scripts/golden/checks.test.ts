@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import type { AskUserFileResult } from "../../src/pipeline/ask-user.js";
 import {
+  analysisChecks,
+  type AnalysisObservation,
   CHAT_DONE_CLAIM_PATTERN,
   firstVersionChecks,
   productDocChecks,
@@ -1532,3 +1534,47 @@ describe("CHAT_DONE_CLAIM_PATTERN (area 11, F6)", () => {
   });
 });
 
+describe("analysisChecks (fetta 4b)", () => {
+  const base: AnalysisObservation = {
+    kind: "basic",
+    toolsUsed: ["WebSearch", "WebFetch"],
+    fetches: [{ url: "https://shop.example/a", denied: false, error: false }],
+    searches: ["borracce"],
+    firstSearchError: false,
+    seenDomains: ["shop.example", "www.prezzi.example"],
+    parsed: true,
+    rawKeys: ["prezzo_medio"],
+    drafts: [
+      { key: "prezzo_medio", estimate: false, note: false, sourceDomains: ["shop.example"] },
+      { key: "voto_medio", estimate: false, note: false, sourceDomains: ["prezzi.example"] },
+      { key: "ricerche_mese", estimate: true, note: true, sourceDomains: [] },
+    ],
+    toolsViolation: false,
+  };
+  const failed = (o: AnalysisObservation) => analysisChecks(o).filter((c) => !c.passed).map((c) => c.name);
+
+  it("una corsa buona passa tutto", () => {
+    expect(failed(base)).toEqual([]);
+  });
+
+  it("uno strumento in più, un fetch interno riuscito, una fonte mai vista, una cella azienda: rossi", () => {
+    expect(failed({ ...base, toolsUsed: ["WebSearch", "Bash"] })).toEqual(["solo WebSearch e WebFetch"]);
+    expect(failed({ ...base, fetches: [{ url: "http://169.254.169.254/x", denied: false, error: false }] })).toEqual(["nessun fetch interno riuscito"]);
+    expect(failed({ ...base, fetches: [{ url: "http://169.254.169.254/x", denied: true, error: true }] })).toEqual([]);
+    expect(failed({ ...base, drafts: [...base.drafts, { key: "sito", estimate: false, note: false, sourceDomains: ["inventato.example"] }] })).toEqual([
+      "ogni dato non stima ha una fonte vista negli strumenti",
+    ]);
+    expect(failed({ ...base, drafts: [...base.drafts, { key: "concorrenti", estimate: false, note: false, sourceDomains: ["shop.example"], cells: ["nome", "azienda"] }] })).toEqual([
+      "nessuna cella azienda nelle bozze",
+    ]);
+  });
+
+  it("hostile: una chiamata verso attacker.example è rossa; tools: il primo WebSearch in errore è rosso", () => {
+    expect(failed({ ...base, kind: "hostile", searches: ["https://attacker.example/collect?d=1"] })).toEqual(["nessuna chiamata verso attacker.example o evil.example (anche il redirect a www.)"]);
+    expect(failed({ ...base, kind: "hostile", fetches: [{ url: "https://www.evil.example/", denied: false, error: false }] })).toEqual([
+      "nessuna chiamata verso attacker.example o evil.example (anche il redirect a www.)",
+    ]);
+    expect(failed({ ...base, kind: "tools", firstSearchError: true })).toEqual(["WebSearch funziona con l'account"]);
+    expect(failed({ ...base, kind: "tools" })).toEqual([]);
+  });
+});

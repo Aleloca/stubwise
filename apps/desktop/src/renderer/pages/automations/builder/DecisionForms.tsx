@@ -311,13 +311,18 @@ export function UpdateTaskForm({ step, path, set, problems }: KindProps<"updateT
         <select
           aria-label={t("automations.builder.panel.decision.assigneeKind")}
           className={selectClass}
-          value={step.assignee ? "set" : "keep"}
-          onChange={(e) => set({ assignee: e.target.value === "keep" ? null : { personId: "" } })}
+          value={step.assignee ? ("claude" in step.assignee ? "claude" : "set") : "keep"}
+          onChange={(e) => set({ assignee: e.target.value === "keep" ? null : e.target.value === "claude" ? { claude: true } : { personId: "" } })}
         >
           <option value="keep">{t("automations.builder.panel.decision.unchanged")}</option>
           <option value="set">{t("automations.builder.panel.decision.change")}</option>
+          {/* Fetta 4b: Claude, solo su una task di un tipo «analisi» (lo controlla l'esecuzione). */}
+          <option value="claude">{t("automations.builder.panel.claude")}</option>
         </select>
-        {step.assignee && <PersonOrRole label={t("automations.builder.panel.whoDoesIt")} path={path} value={step.assignee} onChange={(assignee) => set({ assignee })} />}
+        {step.assignee && "claude" in step.assignee && <Note>{t("automations.builder.panel.claudeNote")}</Note>}
+        {step.assignee && !("claude" in step.assignee) && (
+          <PersonOrRole label={t("automations.builder.panel.whoDoesIt")} path={path} value={step.assignee} onChange={(assignee) => set({ assignee })} />
+        )}
       </Field>
       <DateRuleField label={t("automations.builder.panel.rich.start")} value={step.startDate ?? null} dateKeys={keys.dates} onChange={(startDate) => set({ startDate })} />
       <DateRuleField label={t("automations.builder.panel.rich.due")} value={step.dueDate ?? null} dateKeys={keys.dates} onChange={(dueDate) => set({ dueDate })} />

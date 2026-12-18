@@ -2506,7 +2506,7 @@ sono fatte: il design è chiuso. Da qui:
 - **Svuotare un campo da «aggiorna task»** *(S, scelta della v1)*: un campo
   assente o null resta com'è; togliere una data o l'incaricato vuole un valore
   esplicito «togli».
-- **Assegnare a Claude da «aggiorna task»** *(M)*: arriva con la 4b.
+- ~~**Assegnare a Claude da «aggiorna task»** *(M)*: arriva con la 4b.~~ Fatto con la 4b (18 dic 2026), anche da «crea task».
 - **Chi deve decidere disattivato o uscito dal progetto** *(S)*: la decisione
   resta aperta (come per una persona); il proprietario la ritira o ferma
   l'esecuzione. Un avviso al proprietario quando succede non c'è.
@@ -2551,6 +2551,35 @@ sono fatte: il design è chiuso. Da qui:
   review della #229)*: nella lettura in blocco restano come nelle loro rotte
   singole (non sono una regressione); vanno allineate alla maschera delle task
   in una fetta a sé.
+
+## Sviluppo prodotti, fetta 4b — Claude su task senza codice (18 dic 2026, `docs/plans/2026-12-18-sviluppo-prodotti-4b-analisi-plan.md`)
+
+- **Fornitore di ricerca a pagamento** *(M, P6)*: una fetta a sé, con un
+  segreto d'istanza o di progetto, mai la cassaforte (il server e il worker
+  non la decifrano); le fonti portano già `provider` («web» in v1).
+- **Vista dal vivo del lavoro di analisi** *(S, T3)*: oggi il log del job e
+  «Annulla il lavoro»; nessuna sessione dal vivo.
+- **Fonti per riga di una tabella** *(S, T5)*: oggi per campo (il meta della
+  1c è per campo).
+- **Rebinding fra la guardia e il fetch** *(S)*: rischio residuo dichiarato in
+  `docs/invariants/task-analysis.md`; si chiude solo se il CLI permette di
+  fissare l'indirizzo risolto o di passare da un proxy nostro.
+- **Un fornitore senza WebSearch non passa al successivo da solo** *(S)*: il
+  job finisce `web_search_unavailable` con l'etichetta del fornitore; lo
+  sceglie l'admin con la preferenza del progetto. Il testo esatto dell'errore
+  lo fissa il golden `analysis-tools` con la chiave API.
+- **«Obbligatorio» sui campi resta un'indicazione anche per Claude** *(S)*:
+  una bozza che non riempie un campo obbligatorio non è un errore.
+- **L'avviso alla chiusura con bozze legge le bozze al momento** *(S)*:
+  l'elenco delle task non porta il segnale delle bozze; per le task con un
+  tipo, alla scelta di uno stato chiuso, si leggono (cache o una lettura).
+- **Chi rivede nel desktop: solo i ruoli preset** *(S)*: il server accetta
+  anche l'id di un ruolo personalizzato; il selettore offre i preset di
+  progetto e le persone.
+- **Un'analisi fallita lascia la task in lavorazione, assegnata a Claude**
+  *(S)*: come un fix fallito; si rilancia o si riassegna a mano.
+- ~~**Assegnare a Claude da «aggiorna task»** (4.2)~~: fatto con la 4b, anche
+  da «crea task».
 
 ## Trasversali
 

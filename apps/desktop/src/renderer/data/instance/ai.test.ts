@@ -449,7 +449,8 @@ describe("modelli per operazione", () => {
     // 26 con `product_doc_update` (area 11, F5: la doc di prodotto dalle fonti, gruppo docs);
     // 27 con `closures_backfill` (il backfill delle chiusure, 30 nov 2026, gruppo tickets);
     // 28 con `mail_reread` (la rilettura delle risposte, 9 dic 2026, gruppo mail).
-    expect(rows).toHaveLength(28);
+    // 29 con `task_analysis` (Claude su una task senza codice, sviluppo prodotti 4b, gruppo tickets).
+    expect(rows).toHaveLength(29);
     expect(rows.find((r) => r.operation === "mail_reply_judgment")).toMatchObject({
       group: "mail",
     });

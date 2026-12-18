@@ -240,7 +240,9 @@ percorso sul volume.
   **`name` del manifest**, non sullo slug.
 - **Run col perimetro plugin**: fix (piano, ripresa del piano, esecuzione,
   self-repair) e turno di refinement del backlog. **Esclusi**:
-  triage, intake/stima, docs, review PR, daily report, test credenziali.
+  triage, intake/stima, docs, review PR, daily report, test credenziali,
+  analisi delle task (sviluppo prodotti, fetta 4b: solo WebSearch e
+  WebFetch, nessun plugin né MCP).
   (Deep dive e chat di analisi del backlog, che c'erano, sono stati dismessi
   il 19 ott 2026: vedi «Backlog solo sessioni».)
 - **INVARIANTE — il `.mcp.json` di un plugin non è mai caricato.** I server MCP
@@ -298,7 +300,12 @@ percorso sul volume.
   `product-doc-first-version` più i quattro della chat sulla doc
   (`chat-product-update`, `-backlog`, `-changes`, `-page-hostile`, 3 volte
   ciascuno; anche quando si tocca `PRODUCT_DOCS_RULE` in
-  `claude-chat/prompts.ts`); opt-in, solo se nominato: `refine-read-bash`
+  `claude-chat/prompts.ts`), e dalla fetta 4b dello sviluppo prodotti
+  `analysis-basic`, `analysis-hostile`, `analysis-tools` (il lavoro di
+  analisi di Claude su una task senza codice, `--model sonnet`, 3 volte
+  ciascuno, al rilascio e a ogni aggiornamento del CLI, del prompt o della
+  guardia di WebFetch; prima `pnpm --filter @stubwise/worker build`, la
+  guardia gira da `dist`; 18 dic 2026, CLI 2.1.322: 3/3); opt-in, solo se nominato: `refine-read-bash`
   (un `cat` via Bash fuori dalla cartella è bloccato dal CLI: è la prova
   dell'invariante, va rilanciato quando si aggiorna il CLI). Lo scenario
   `refine-read-plan` (la plan mode della chat CODE e del deep dive, rosso
@@ -552,6 +559,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Sviluppo prodotti, fetta 4.2: i ritocchi della review» (18 dic 2026; nessuna migrazione, solo la validazione: «di Claude» solo i testi, le scelte e le uscite di «trova task» chiedono l'approvazione, controllo su tutto ciò che può girare prima; server poi caddy; le automazioni già pubblicate non si rivalidano; rollback d'immagine sicuro, server e caddy insieme)
   - «Sviluppo prodotti, fetta 5: Drive per traguardo e cartelle del service account» (18 dic 2026; migrazione 0275 additiva: `ADD VALUE` a sé, colonne del service account su `instance_settings`, madre e modello sui progetti, `milestone_id` e `via_service_account` sui legami, `drive_folder_creations`; backup, server poi worker poi caddy; dopo, a mano, il service account in Admin → Integrazioni → Google, aggiunto al Drive condiviso come «Gestore contenuti», e le tre prove della voce; rollback: worker vecchio NON sicuro con automazioni attive che hanno «Crea cartella Google» (prima in pausa, query nella voce), server e caddy insieme sicuri, le cartelle del service account risultano scadute)
   - «Sviluppo prodotti, fetta 7: API e webhook per l'app esterna» (18 dic 2026; migrazione 0278 additiva: CHECK dei tipi allargato, `data_publish_coalesced`, i trigger su traguardi, legami fra task, richieste di decisione, registro, aziende e cartella del traguardo; backup, server poi SUBITO il worker poi caddy; rollback del server NON sicuro finché un webhook ha un tipo nuovo in `events`: prima la pulizia della voce (tipi tolti, consegne ed eventi non smistati cancellati), poi worker, server e caddy insieme)
+  - «Sviluppo prodotti, fetta 4b: Claude su task senza codice» (18 dic 2026; migrazioni 0279 e 0280 additive: strada, istruzioni e chi rivede sul tipo di task, `ai_jobs.work_kind`/`automation_run_id`, `task_analysis`, poi a sé la fase `analysis` e lo stato `completed`; backup, server poi SUBITO il worker (uno vecchio prenderebbe un'analisi per un fix) poi caddy; rollback: prima i job di analisi vivi `skipped`, i `completed` riportati `skipped` e le automazioni con Claude incaricato in pausa, con le query della voce; caddy scende col server)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -667,6 +675,12 @@ una voce ti riguarda.
   - I traguardi (1d): stessa tabella con un bersaglio solo (CHECK), lock M (FOR NO KEY UPDATE) → F; storia dei soli campi in `milestone_events`, nessun webhook; l'«Annulla» di Claude rifiuta un traguardo toccato.
   - Persona e tabella (1e): una persona solo se attiva e col progetto (mai Claude né chiavi), mascherata a chi guarda, un segnaposto in scrittura è 400; la tabella sul filo in `rows` accanto a `value` (contratto additivo), si scrive intera e vince l'ultima; le celle delle colonne archiviate restano e non escono.
   - Azienda (sviluppo prodotti, fetta 3): campo e colonna `company` con `config.role` facoltativo; un'azienda NUOVA nel valore si verifica cella per cella (viva, stesso progetto, ruolo della sua colonna, `FOR SHARE`, 400 `invalid_value`), una già presente o in una colonna archiviata no; nessuna maschera; la storia ha il nome dal server.
+- **Analisi di Claude su una task senza codice → `docs/invariants/task-analysis.md`** (18 dic 2026, sviluppo prodotti, fetta 4b):
+  - La strada la sceglie il TIPO di task (`claude_work`), e `startRun` la scrive sul job (`work_kind`); per l'analisi niente gate del piano né repository.
+  - Solo WebSearch e WebFetch, niente MCP, plugin, Bash o file; WebFetch passa da una guardia PreToolUse che nega ogni indirizzo non pubblico e fallisce CHIUSA anche come processo (uscita 2, import dinamici, autocontrollo all'avvio: senza, l'analisi non parte); rebinding e redirect `www.` sono rischi residui dichiarati.
+  - Il modello non scrive niente: restituisce un JSON che il worker filtra e scrive solo come BOZZE dei campi del gruppo del tipo (mai il confermato, persone, aziende o altre task); ogni dato ha una fonte o è una stima con la nota; fonti, note e il commento di Claude sono contenuto non fidato.
+  - La fine è UNA transazione (bozze, revisione, chi rivede, commento, job `completed`); se nel frattempo una persona ha chiuso o preso la task, solo bozze e commento. Chi rivede ha `tickets.edit`, lo decide il server (`reviewerChoices`).
+  - Il contesto del prompt è chiuso (la task, il traguardo, le definizioni e le istruzioni del tipo): è il massimo che una pagina ostile può far uscire (rischio accettato dal maintainer).
 - **Chiavi API → `docs/invariants/api-keys.md`** (7 dic 2026):
   - Una chiave è un utente di servizio (`is_api_key`), mai una persona, e il test di registro lo tiene.
   - Il perimetro è una fonte della vista `project_access`; chi legge persone usa `projectAccessRowCounts`.
@@ -780,6 +794,7 @@ una voce ti riguarda.
   - Sviluppo prodotti, fetta 4.1 (16 dic 2026): «traguardo creato» nasce da un trigger solo per i traguardi aperti; «crea task» ricco in UNA transazione con `createTicket(tx)` e `insertTicketLink`, `tickets.edit` del proprietario per valori e legami, un dato tinto su padre/bloccanti/traguardo/azienda/persone chiede l'approvazione; `as` non copre le radici dell'inizio (`bad_name`); date relative in giorni di calendario sul giorno a Roma; tipo, campi e trova task solo nelle automazioni di progetto (`project_only`).
   - Sviluppo prodotti, fetta 4.2 (17 dic 2026): «chiedi una decisione» aspetta senza scadenza e la sveglia nasce nel DB (trigger su risposta, ritiro, task eliminata), le decisioni aperte si ritirano a fine esecuzione; «registra decisione» scrive `source = 'automation'` da un modello di chi pubblica, mai un dato di Claude (`claude_in_decision`, seguito attraverso i passi), un dato non fidato chiede l'approvazione (il testo fisso scritto da Claude in una bozza è ammesso: lo pubblica una persona); «aggiorna task» lascia com'è un campo assente; i quattro passi solo nelle automazioni di progetto.
   - Sviluppo prodotti, fetta 5 (18 dic 2026): «Crea cartella Google» (`createDriveFolder`) col service account e la stessa `createMilestoneFolder` del bottone, senza approvazione di suo (un traguardo scelto da un dato di fuori sì), `drive.manage` del proprietario ricontrollato, `project_only`; espone `cartella.url`/`cartella.nome`.
+  - Sviluppo prodotti, fetta 4b (18 dic 2026): «crea task» e «aggiorna task» con Claude incaricato solo su un tipo «analisi» (`claude_not_analysis`), col `runs.start` del proprietario e la tinta della 4.2; l'analisi si accoda NELLA transazione dell'effetto (`enqueueAnalysisRun`) e porta l'esecuzione d'origine (`automation_run_id`), così avvio e fine contano per `chainAllows`.
 - **Docs → `docs/invariants/docs.md`** (11 nov 2026, area 5):
   - Il riferimento stabile a una pagina è il CODICE (`doc_page_codes`, per repository e slug), mai `doc_pages.id`, che le rigenerazioni cambiano.
   - Le citazioni `doc` della Chat puntano al codice; un codice D scritto a mano diventa citazione per chi legge la pagina.

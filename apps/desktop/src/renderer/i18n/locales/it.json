@@ -898,6 +898,13 @@
     }
   },
   "tasks": {
+    "closeDrafts": {
+      "title": "Chiudere con bozze da confermare?",
+      "body_one": "C'è {{count}} bozza di Claude non confermata nei campi. Chiudendo resta una bozza: i valori non diventano definitivi.",
+      "body_other": "Ci sono {{count}} bozze di Claude non confermate nei campi. Chiudendo restano bozze: i valori non diventano definitivi.",
+      "cancel": "Non chiudere",
+      "confirm": "Chiudi lo stesso"
+    },
     "claudeRun": {
       "job_in_flight": "{{code}} è assegnata a Claude, ma non è partito un lavoro nuovo: Claude ci sta già lavorando.",
       "budget_exhausted": "{{code}} è assegnata a Claude, ma il lavoro non è partito: il budget AI del mese è esaurito.",
@@ -7834,6 +7841,7 @@
       "dueIn_other": "scadenza fra {{count}} giorni",
       "forPerson": "per {{name}}",
       "forDepartment": "per il reparto {{name}}",
+      "forClaude": "per Claude (il lavoro di analisi parte)",
       "forRole": "per il {{role}} del progetto",
       "unassigned": "senza incaricato",
       "inClientProject": "nel progetto del cliente",
@@ -8246,7 +8254,8 @@
       "noDecider": "Non c'è chi deve decidere: il dato della persona è vuoto, o non è una persona.",
       "deciderCantSee": "{{name}} non vede la task: la decisione non parte.",
       "statusGone": "Lo stato non c'è più nel progetto.",
-      "claudeNotHere": "Assegnare a Claude da un'automazione non è ancora possibile.",
+      "claudeNotHere": "Assegnare a Claude da un'automazione non è possibile qui.",
+      "claudeNotAnalysis": "Claude si assegna da un'automazione solo a una task di un tipo «analisi».",
       "blockedByOpen": "La task è bloccata da {{task}}, ancora aperta.",
       "blockedByHidden": "La task è bloccata da una task ancora aperta.",
       "decisionWithdrawn": "La decisione è stata ritirata.",
@@ -8937,6 +8946,8 @@
         "aPerson": "Una persona",
         "aDepartment": "Un reparto",
         "aRole": "Un ruolo nel progetto",
+        "claude": "Claude",
+        "claudeNote": "Solo su una task di un tipo «analisi»: Claude cerca sul web e compila i campi come bozza, poi la task va a chi rivede. Serve che il proprietario possa avviare il lavoro di Claude, e conta nel budget del mese.",
         "choosePerson": "Scegli una persona",
         "departmentNote": "La task non ha incaricato: chiunque in {{name}} può prenderla.",
         "roleNote": "La prima persona con questo ruolo nel progetto, in ordine alfabetico. Se nessuno ce l'ha, la task nasce senza incaricato e il registro lo dice.",
@@ -9392,6 +9403,7 @@
         "byPerson": "{{name}} — una persona",
         "byDepartment": "{{dept}} — reparto, senza incaricato",
         "byRole": "{{name}} — primo {{role}} in {{code}}, in ordine alfabetico",
+        "byClaude": "Claude — parte il lavoro di analisi",
         "byNone": "Nessun incaricato",
         "due": "Scadenza",
         "dueIn_one": "{{date}} ({{count}} giorno dopo la creazione)",
@@ -12910,6 +12922,7 @@
         "list": "Lavori",
         "kinds": {
           "task_run": "Esecuzione della task",
+          "task_analysis": "Analisi della task",
           "correction": "Correzione",
           "pr_review": "Revisione della PR",
           "server_analysis": "Analisi del server",
@@ -13523,6 +13536,9 @@
         "client_contact_removed_domain": "<actor>{{actor}}</actor> ha tolto un contatto per dominio da <object>{{object}}</object>.",
         "task_type_created": "<actor>{{actor}}</actor> ha aggiunto il tipo di task <object>{{object}}</object>.",
         "task_type_updated": "<actor>{{actor}}</actor> ha rinominato il tipo di task <object>{{object}}</object>.",
+        "task_type_updated_claudeWork": "<actor>{{actor}}</actor> ha impostato il lavoro di Claude sul tipo di task <object>{{object}}</object>: {{work}}.",
+        "task_type_updated_claudeInstructions": "<actor>{{actor}}</actor> ha cambiato le istruzioni per Claude del tipo di task <object>{{object}}</object>.",
+        "task_type_updated_reviewer": "<actor>{{actor}}</actor> ha impostato chi rivede il tipo di task <object>{{object}}</object>: {{reviewer}}.",
         "task_type_archived": "<actor>{{actor}}</actor> ha archiviato il tipo di task <object>{{object}}</object>.",
         "task_types_reordered": "<actor>{{actor}}</actor> ha riordinato i tipi di task di <object>{{object}}</object>.",
         "api_key_created": "<actor>{{actor}}</actor> ha creato la chiave API <object>{{object}}</object>.",
@@ -13731,6 +13747,8 @@
       }
     },
     "values": {
+      "claudeWork": { "code": "Codice", "analysis": "Analisi" },
+      "reviewerAssigner": "chi ha assegnato Claude",
       "on": "Acceso",
       "off": "Spento",
       "model": {
@@ -13878,7 +13896,8 @@
       "mail_reply_judgment": "Posta: serve una mia risposta?",
       "product_doc_update": "Doc di prodotto: aggiornamenti dalle fonti",
       "closures_backfill": "Chiusure: controllo delle voci aperte",
-      "mail_reread": "Posta: rilettura delle risposte"
+      "mail_reread": "Posta: rilettura delle risposte",
+      "task_analysis": "Task: analisi dal web"
     }
   },
   "instanceEffects": {
@@ -15208,6 +15227,31 @@
     "archiveBody": "Sparisce dalle scelte. Le task che lo hanno lo tengono, segnato come archiviato. Non si può ripristinare.",
     "archivedToast": "{{name}} archiviato",
     "archivedMark": "{{name}} (archiviato)",
+    "claude": {
+      "open": "Claude",
+      "openLabel": "Claude su {{name}}",
+      "title": "Claude su «{{name}}»",
+      "description": "Cosa fa Claude quando gli si assegna una task di questo tipo.",
+      "work": "Lavoro di Claude",
+      "workCode": "Codice: pianifica ed esegue un fix sul repository",
+      "workAnalysis": "Analisi: cerca sul web e compila i campi come bozza",
+      "workHint": {
+        "code": "La pipeline di sempre: piano, esecuzione, pull request.",
+        "analysis": "Niente repository. Claude cerca sul web pubblico, compila i campi del tipo come bozza con le fonti (o «stima» con il ragionamento), poi passa la task in revisione. Una persona conferma."
+      },
+      "instructions": "Istruzioni per Claude",
+      "instructionsHint": "Cosa cercare, quanti concorrenti, a cosa fare attenzione. Al più 4000 caratteri.",
+      "reviewer": "Chi rivede",
+      "reviewerHint": "A chi va la task dopo l'analisi. Con un ruolo: la prima persona del ruolo, in ordine di nome.",
+      "reviewerAssigner": "Chi ha assegnato Claude",
+      "reviewerStale": "Non più valido: non può confermare",
+      "reviewerRoles": "Un ruolo del progetto",
+      "reviewerPeople": "Una persona",
+      "rowAnalysis": "Claude: analisi dal web",
+      "errors": {
+        "reviewer": "Chi rivede deve essere una persona attiva che vede il progetto, o un ruolo del progetto."
+      }
+    },
     "dialog": {
       "newTitle": "Nuovo tipo di task",
       "renameTitle": "Rinomina {{name}}",

@@ -1,5 +1,5 @@
-import { automations, backlogItems, backlogItemTickets, clientProjectLinks, emailMessages, milestones, projectAccess, projectAccessRowCounts, projects, roles, tickets, type Db } from "@stubwise/db";
-import { automationEventFields, automationMailboxOf, automationOwnerInScope, loadPlanWorld, projectPermissionsByProject, projectPermissionsOfUser, type AutomationEventRef } from "@stubwise/notifications";
+import { automations, backlogItems, backlogItemTickets, clientProjectLinks, emailMessages, milestones, projectAccess, projectAccessRowCounts, projects, projectTaskTypes, roles, tickets, type Db } from "@stubwise/db";
+import { agentUserId, automationEventFields, automationMailboxOf, automationOwnerInScope, loadPlanWorld, projectPermissionsByProject, projectPermissionsOfUser, type AutomationEventRef } from "@stubwise/notifications";
 import {
   checkEventFields,
   triggerFields,
@@ -18,7 +18,7 @@ import {
   type SimulationExamplesView,
   type SimulationPerson,
 } from "@stubwise/shared";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { AutomationError, automationOf, configErrorsOf, mailboxAddresses, managedAutomation, namedBy, seen, sees, seesAutomation, sourcesFor, versionsOf, type Viewer } from "./model.js";
 
 /**
@@ -209,6 +209,13 @@ async function contextParts(
   const usedNames = visibleProjects.length
     ? await db.select({ projectId: milestones.projectId, name: milestones.name }).from(milestones).where(inArray(milestones.projectId, visibleProjects)).orderBy(asc(milestones.name))
     : [];
+  // Fetta 4b: i tipi «analisi» vivi dei progetti che chi prova vede (Claude incaricato).
+  const analysisTypes = visibleProjects.length
+    ? await db
+        .select({ id: projectTaskTypes.id, projectId: projectTaskTypes.projectId })
+        .from(projectTaskTypes)
+        .where(and(inArray(projectTaskTypes.projectId, visibleProjects), eq(projectTaskTypes.claudeWork, "analysis"), isNull(projectTaskTypes.archivedAt)))
+    : [];
   const contextProjects: SimulationContextProject[] = scope.projectIds.map((pid) => {
     const row = projectRows.find((r) => r.id === pid);
     const viewerSees = sees(visible, pid);
@@ -234,7 +241,10 @@ async function contextParts(
         createTask: ownerSees && perms?.has("tickets.create") === true,
         createMilestone: ownerSees && perms?.has("tickets.edit") === true,
         createRequest: ownerSees && perms?.has("backlog.create") === true,
+        // Fetta 4b: Claude incaricato chiede `runs.start` del proprietario.
+        startRuns: ownerSees && perms?.has("runs.start") === true,
       },
+      analysisTaskTypeIds: viewerSees ? analysisTypes.filter((t) => t.projectId === pid).map((t) => t.id) : [],
       roleHolders,
       departmentMembers,
       milestoneNames: viewerSees ? usedNames.filter((m) => m.projectId === pid).map((m) => m.name) : [],
@@ -272,6 +282,7 @@ export async function simulationExamples(db: Db, viewer: Viewer, code: string, v
     projects: contextProjects,
     ownerMailbox,
     automations: startTargets,
+    claudeId: await agentUserId(db),
   };
   // La posta solo del proprietario che avrebbe, e solo se è chi prova (R-J13).
   const exampleScope: ExampleScope = a.projectId ? { projectId: a.projectId } : { visible };

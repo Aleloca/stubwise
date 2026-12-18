@@ -136,6 +136,32 @@ describe("lo Stato dell'istanza", () => {
     }
   });
 
+  it("sviluppo prodotti, fetta 4b: un'analisi `completed` è finita, non lavoro della coda, e chiude come «superato» un fallito di prima", async () => {
+    const s = await seedTicket(db);
+    const failedBefore = await job(s.ticketId, { status: "failed", finishedAt: minutesAgo(30), createdAt: minutesAgo(40) });
+    const done = await job(s.ticketId, { status: "completed", workKind: "analysis", finishedAt: minutesAgo(5), createdAt: minutesAgo(10) });
+    const { body } = await status();
+    const byId = new Map(body.jobs.map((j) => [j.id, j]));
+    expect(byId.has(done.id)).toBe(false);
+    expect(byId.get(failedBefore.id)).toMatchObject({ superseded: true, retry: "unavailable" });
+    const queue = body.queues.find((q) => q.projectId === s.projectId);
+    expect(queue?.running ?? 0).toBe(0);
+    expect(queue?.waiting ?? 0).toBe(0);
+  });
+
+  it("review della 4b, B4: un'analisi in corso porta `workKind: analysis` (nello Stato e nei job del ticket); un fix `code`", async () => {
+    const s = await seedTicket(db);
+    const analysis = await job(s.ticketId, { status: "fixing", workKind: "analysis", startedAt: minutesAgo(2) });
+    const other = await seedTicket(db, { projectId: s.projectId, repositoryId: s.repositoryId, number: 9 });
+    const fix = await job(other.ticketId, { status: "fixing", startedAt: minutesAgo(2) });
+    const byId = new Map((await status()).body.jobs.map((j) => [j.id, j]));
+    expect(byId.get(analysis.id)).toMatchObject({ kind: "task_run", workKind: "analysis" });
+    expect(byId.get(fix.id)).toMatchObject({ kind: "task_run", workKind: "code" });
+    const res = await app.inject({ method: "GET", url: `/api/tickets/${s.ticketId}/jobs`, headers: { cookie: adminCookie } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as { workKind: string }[]).map((j) => j.workKind)).toEqual(["analysis"]);
+  });
+
   it("un job fermo che aspetta una persona (held senza correzione, piano da approvare) non è lavoro della coda", async () => {
     const s = await seedTicket(db);
     const held = await job(s.ticketId, { status: "held" });

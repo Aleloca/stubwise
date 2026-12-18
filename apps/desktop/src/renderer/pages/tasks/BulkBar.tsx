@@ -2,6 +2,7 @@ import { featureIntegrated } from "../../data/integration";
 import { useProjectClients, useProjectTaskTypes } from "../../data/queries/projectSettings";
 import { planRefusalOf } from "../planning/planRefusal";
 import { useTranslation } from "react-i18next";
+import { useCloseGuard } from "./closeGuard";
 import { useBulkUpdateTasks, useMilestones, useProjectStatuses } from "../../data/queries";
 import type { Task, TaskPatch } from "../../data/types";
 import { MenuGroup, MenuNote, RadioItem } from "../../tasks-ui/Menu";
@@ -43,6 +44,8 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
   const projectId = projectIds.size === 1 ? tasks[0]!.projectId : undefined;
   // Con più progetti le letture restano vuote: i menu mostrano la nota.
   const statuses = useProjectStatuses(projectId ?? "").data;
+  // Fetta 4b (P2): chiudere con bozze di Claude da confermare chiede conferma.
+  const closeGuard = useCloseGuard();
   const milestones = useMilestones(projectId ?? "").data;
   // Il cliente di progetto (4 dic 2026): solo con le task di un progetto, solo i vivi.
   const clientsResult = useProjectClients(projectId ?? "").data;
@@ -86,6 +89,8 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
   );
 
   return (
+    <>
+    {closeGuard.dialog}
     <section
       aria-label={t("tasks.bulk.label")}
       data-bulk-bar
@@ -109,7 +114,7 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
                 current={common(tasks, (task) => task.statusId)}
                 onPick={(statusId) => {
                   close();
-                  apply({ statusId });
+                  closeGuard.guard(tasks, statuses.find((s) => s.id === statusId), () => apply({ statusId }));
                 }}
               />
             ) : (
@@ -274,5 +279,6 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
         {t("tasks.bulk.clear")}
       </button>
     </section>
+    </>
   );
 }

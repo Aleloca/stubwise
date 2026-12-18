@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { aiJobs, instanceSettings, notifications, personalAccessTokens, projectMembers, roles, ticketFollowers, tickets, users, ticketColumns, roleUpdate } from "@stubwise/db";
+import { aiJobs, instanceSettings, notifications, personalAccessTokens, projectMembers, projectTaskTypes, roles, ticketFollowers, tickets, users, ticketColumns, roleUpdate } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
 import { personViewSchema } from "@stubwise/shared";
@@ -107,6 +107,23 @@ describe("assegnare Claude avvia il lavoro", () => {
       .where(eq(aiJobs.ticketId, t));
     expect(jobs).toEqual([{ status: "queued", gate: true, by: developer.id }]);
     expect(await testDb.db.select().from(notifications).where(eq(notifications.userId, claudeId))).toEqual([]);
+  });
+
+  it("una task di tipo analisi (fetta 4b): assegnarlo avvia un lavoro `analysis`, senza gate anche per chi non approva, e /work lo dice", async () => {
+    const [type] = await testDb.db.insert(projectTaskTypes).values({ projectId, name: `Analisi ${n}`, position: 99, claudeWork: "analysis" }).returning();
+    n += 1;
+    const [row] = await testDb.db
+      .insert(tickets)
+      .values({ projectId, number: 6000 + n, title: `A${n}`, type: "task", priority: "medium", source: "manual", taskTypeId: type!.id })
+      .returning({ id: tickets.id });
+    const res = await req("PATCH", `/api/tasks/${row!.id}`, developer, { assigneeId: claudeId });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as { claudeRun: unknown }).claudeRun).toBe("started");
+    const jobs = await testDb.db.select({ status: aiJobs.status, gate: aiJobs.planApprovalRequired, kind: aiJobs.workKind }).from(aiJobs).where(eq(aiJobs.ticketId, row!.id));
+    expect(jobs).toEqual([{ status: "queued", gate: false, kind: "analysis" }]);
+    const work = await req("GET", `/api/tasks/${row!.id}/work`, developer);
+    expect(work.statusCode, work.body).toBe(200);
+    expect((work.json() as { runs: { workKind: string }[] }).runs.map((r) => r.workKind)).toEqual(["analysis"]);
   });
 
   it("chi non ha runs.start non può assegnarlo: 403 e niente cambia", async () => {

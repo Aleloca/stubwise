@@ -16,6 +16,7 @@ import {
 import type { MailDraftInput } from "../mail/compose";
 import { checkSendNow } from "../mail/send";
 import { PEOPLE } from "../seed/people";
+import { canI } from "../admin/common";
 import { isLiveTaskTypeOf } from "../projectSettings/taskTypeRefs";
 import { isFullAdmin, state, visibleProjectIds } from "../store";
 import type { Automation } from "../types";
@@ -71,6 +72,14 @@ export const storeWorld: PlanWorld = {
     state.projectClients.some((c) => c.id === companyId && c.projectId === projectId && !c.archivedAt),
   // Review B1 e B8, come `loadPlanWorld`/`loadTaskRefs` del server.
   checkEditTasks: (owner, projectId) => checkEditTasks(owner, projectId),
+  // Fetta 4b: Claude incaricato (`claudeAssignment`), come `loadPlanWorld` del server.
+  taskTypeIsAnalysis: (projectId, taskTypeId) =>
+    state.projectTaskTypes.some((t) => t.id === taskTypeId && t.projectId === projectId && !t.archivedAt && t.claudeWork === "analysis"),
+  claudeId: () => PEOPLE.find((p) => p.isClaude)?.id ?? null,
+  checkStartRuns: (owner, projectId) => {
+    if (!visibleProjectIds(owner).has(projectId)) throw new Error("not_found");
+    if (!canI(owner, "runs.start", projectId)) throw new Error("forbidden");
+  },
   taskInOtherProject: (projectId, taskId) => {
     const t = state.tasksById.get(taskId);
     return !!t && t.projectId !== projectId;

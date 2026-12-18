@@ -57,6 +57,8 @@ const JOB_STATUS_IS_TERMINAL: Record<AiJobStatus, boolean> = {
   failed: true,
   skipped: true,
   pr_closed: true,
+  // Sviluppo prodotti, fetta 4b: un lavoro finito senza PR (l'analisi).
+  completed: true,
 };
 
 /** Stati del job in cui non nascerà più una sessione nuova. */

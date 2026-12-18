@@ -51,6 +51,8 @@ export const AI_OPERATIONS = [
   // La rilettura delle risposte già lette quando una proposta della posta nasce tardi
   // (9 dic 2026, «Proposte superate»): un run breve, senza strumenti, col modello della posta.
   "mail_reread",
+  // Sviluppo prodotti, fetta 4b: Claude su una task senza codice (ricerca sul web, bozze dei campi).
+  "task_analysis",
 ] as const;
 
 export type AiOperation = (typeof AI_OPERATIONS)[number];
@@ -75,7 +77,7 @@ export const AI_OPERATION_GROUPS: {
   group: AiOperationGroupKey;
   operations: AiOperation[];
 }[] = [
-  { group: "tickets", operations: ["triage", "fix_plan", "fix_execute", "pr_review", "summary", "closures_backfill"] },
+  { group: "tickets", operations: ["triage", "fix_plan", "fix_execute", "pr_review", "summary", "closures_backfill", "task_analysis"] },
   { group: "backlog", operations: ["backlog_intake", "backlog_refine"] },
   { group: "nightly", operations: ["commit_summary", "release_notes", "docs_nightly"] },
   { group: "docs", operations: ["docs_generation", "drive_summary", "product_doc_update"] },

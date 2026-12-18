@@ -119,6 +119,7 @@ export {
   archiveProjectTaskType,
   createProjectTaskType,
   listProjectTaskTypes,
+  listTaskTypeReviewerChoices,
   reorderProjectTaskTypes,
   updateProjectTaskType,
 } from "./taskTypes";

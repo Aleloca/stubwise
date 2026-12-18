@@ -28,11 +28,14 @@ describe("migrazione 0278", () => {
     await expectSqlState(t.db.insert(dataEvents).values({ type: "milestone.exploded", projectId, payload: {} }), "23514");
   });
 
-  it("nel journal la 0278 ha il `when` più grande di tutte (il migratore salta un `when` più piccolo)", () => {
+  it("nel journal la 0278 ha il `when` più grande di tutte quelle prima di lei (il migratore salta un `when` più piccolo)", () => {
+    // Dopo la 0278 ne sono venute altre (la 4b, 0279 e 0280): conta che nessuna PRIMA di lei abbia un `when` uguale o più grande.
     const journal = JSON.parse(readFileSync(new URL("../drizzle/meta/_journal.json", import.meta.url), "utf8")) as { entries: { tag: string; when: number }[] };
-    const mine = journal.entries.find((e) => e.tag === "0278_data_events_fetta7");
-    expect(mine).toBeDefined();
-    expect(journal.entries.filter((e) => e.tag !== mine!.tag && e.when >= mine!.when).map((e) => e.tag)).toEqual([]);
+    const at = journal.entries.findIndex((e) => e.tag === "0278_data_events_fetta7");
+    expect(at).toBeGreaterThanOrEqual(0);
+    const mine = journal.entries[at]!;
+    expect(journal.entries.slice(0, at).filter((e) => e.when >= mine.when).map((e) => e.tag)).toEqual([]);
+    expect(journal.entries.slice(at + 1).filter((e) => e.when <= mine.when).map((e) => e.tag)).toEqual([]);
   });
 
   it("il CHECK della 0278 ha esattamente i tipi del catalogo condiviso (un tipo nuovo va in tutt'e due)", () => {

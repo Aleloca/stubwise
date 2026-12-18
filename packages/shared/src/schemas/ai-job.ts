@@ -41,6 +41,10 @@ export const aiJobStatusSchema = z.enum([
   // un job attivo e non lo prende in carico: nessun heartbeat, nessun recupero
   // da orfano.
   "awaiting_input",
+  // "completed" (sviluppo prodotti, fetta 4b, 0280): un lavoro di Claude finito
+  // SENZA PR, oggi solo l'analisi su una task senza codice (bozze scritte, task
+  // in revisione). Terminale e riuscito, come `pr_opened` per un fix.
+  "completed",
 ]);
 export type AiJobStatus = z.infer<typeof aiJobStatusSchema>;
 
@@ -90,5 +94,7 @@ export const aiJobSchema = z.object({
   // fallimento, best-effort: vedi il docblock di `ai_jobs.failure_summary`).
   // Opzionale oltre che nullable per non rompere i client già installati.
   failureSummary: z.string().nullable().optional(),
+  // Sviluppo prodotti, fetta 4b (review B4): la strada del lavoro. Additivo.
+  workKind: z.enum(["code", "analysis"]).default("code"),
 });
 export type AiJob = z.infer<typeof aiJobSchema>;

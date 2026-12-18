@@ -34,6 +34,10 @@ function taskTypeOf(t: ServerTaskType): ProjectTaskType {
     archivedAt: t.archivedAt ?? null,
     taskCount: t.taskCount ?? 0,
     createdAt: t.createdAt,
+    // Fetta 4b; un server di prima non li ha: codice, nessuna istruzione, nessuno.
+    claudeWork: t.claudeWork === "analysis" ? "analysis" : "code",
+    claudeInstructions: t.claudeInstructions ?? null,
+    reviewer: t.reviewer && ("personId" in t.reviewer || "role" in t.reviewer) ? t.reviewer : null,
   };
 }
 
@@ -56,6 +60,12 @@ export const liveProjectTaskTypes = {
     result(async () => ({ taskType: taskTypeOf(await appClient().projectTaskTypes.update(projectId, taskTypeId, patch)) }))) as Settings["updateProjectTaskType"],
   archiveProjectTaskType: ((projectId, taskTypeId) =>
     result(async () => ({ taskType: taskTypeOf(await appClient().projectTaskTypes.archive(projectId, taskTypeId)) }))) as Settings["archiveProjectTaskType"],
+  // Fetta 4b (C2): le scelte di «chi rivede» le decide il server.
+  listTaskTypeReviewerChoices: ((projectId) =>
+    result(async () => {
+      const c = await appClient().projectTaskTypes.reviewerChoices(projectId);
+      return { people: (c.people ?? []).map((p) => ({ id: p.id, name: p.name })), roles: (c.roles ?? []).map((r) => ({ role: r.role, presetKey: r.presetKey ?? null, name: r.name })) };
+    })) as Settings["listTaskTypeReviewerChoices"],
   reorderProjectTaskTypes: ((projectId, ids) =>
     result(async () => ({ items: ((await appClient().projectTaskTypes.reorder(projectId, ids)).items ?? []).map(taskTypeOf) }))) as Settings["reorderProjectTaskTypes"],
 };

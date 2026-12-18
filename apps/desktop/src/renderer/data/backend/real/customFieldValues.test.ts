@@ -44,7 +44,7 @@ describe("valori dei campi nella build app", () => {
     await liveCustomFieldValues.confirmTaskFieldDrafts(TICKET_ID, ["budget"]);
     await liveCustomFieldValues.discardTaskFieldDrafts(TICKET_ID);
     const drafts = await liveCustomFieldValues.listTaskFieldDrafts(TICKET_ID);
-    expect(drafts.ok && drafts.drafts[0]!.meta).toEqual({ sources: [], estimate: true, note: null });
+    expect(drafts.ok && drafts.drafts[0]!.meta).toEqual({ sources: [], estimate: true, note: null, provider: null });
     expect(seen.map((s) => [s.method, s.path])).toEqual([
       ["PATCH", base],
       ["POST", `${base}/confirm`],

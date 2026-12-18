@@ -115,6 +115,8 @@ export type ProjectTarget =
  * progetto del passo (la prima persona col ruolo, in ordine alfabetico).
  */
 export type PersonTarget = { personId: string } | { personRef: string } | { projectRole: string };
+/** Claude come incaricato (sviluppo prodotti, fetta 4b): solo su una task di un tipo «analisi». */
+export type ClaudeTarget = { claude: true };
 
 /**
  * Una data relativa (Sviluppo prodotti, fetta 4.1, D5): la data del dato `from` (una chiave di
@@ -140,8 +142,11 @@ export type Step =
       kind: "createTask";
       title: string;
       description: string;
-      /** Una persona (scelta o dal dato Persona), un reparto (nessun incaricato), un ruolo nel progetto. */
-      assignee: PersonTarget | { departmentId: string } | null;
+      /**
+       * Una persona (scelta o dal dato Persona), un reparto (nessun incaricato), un ruolo nel progetto,
+       * o Claude (sviluppo prodotti, fetta 4b: solo con un tipo «analisi», e il lavoro parte).
+       */
+      assignee: PersonTarget | { departmentId: string } | ClaudeTarget | null;
       dueInDays: number | null;
       project: ProjectTarget;
       /** L'id di un passo `createMilestone` precedente. */
@@ -287,8 +292,8 @@ export type Step =
       taskKey: string;
       /** Uno stato del progetto, per id. */
       statusId?: string | null;
-      /** Una persona o un ruolo (non Claude: arriva con la 4b). */
-      assignee?: PersonTarget | null;
+      /** Una persona, un ruolo, o Claude (fetta 4b: solo su una task di tipo «analisi», e il lavoro parte). */
+      assignee?: PersonTarget | ClaudeTarget | null;
       startDate?: DateRule | null;
       dueDate?: DateRule | null;
       fields?: FieldInit[];

@@ -136,8 +136,12 @@ la 1d.
   `tickets.edit`, D6). **La conferma RIVALIDA la bozza adesso**: un'opzione
   archiviata dopo la bozza è `unknown_option`, e non si scrive niente.
 - Le bozze le scrive SOLO `writeCustomFieldDrafts` del servizio, senza
-  rotta: la chiamerà il lavoro di Claude della 4b. «Obbligatorio» resta
-  un'indicazione (D7, registro dei rimandi).
+  rotta: dalla 4b (18 dic 2026) le scrive il lavoro di analisi di Claude, con
+  `writeFieldDraftsTx` nella transazione della fine
+  (`docs/invariants/task-analysis.md`). Il meta porta anche `provider` («web»;
+  null per le bozze di prima, facoltativo in ingresso: il meta salvato di
+  prima non cambia). «Obbligatorio» resta un'indicazione (D7, registro dei
+  rimandi).
 
 ### Il contenuto della bozza è non fidato, e sta da parte
 

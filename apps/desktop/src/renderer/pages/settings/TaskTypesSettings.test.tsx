@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetApi, setLatency } from "../../data/api";
 import { state } from "../../data/store";
-import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
+import { writeAccess } from "../../data/access/state";
+import { grantProjectPermission, grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { renderRoute } from "../../test/renderRoute";
 import { renderWithData } from "../../test/renderWithData";
 import { TaskTypeDialog } from "./TaskTypesSettings";
@@ -74,6 +75,66 @@ describe("Settings → Task types", () => {
     await user.click(within(confirm).getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(names(list)).toEqual(["Kick-off", "Media plan"]));
     expect(state.projectTaskTypes.find((x) => x.id === "ptt-mkx-creative")!.archivedAt).not.toBeNull();
+  });
+
+  it("fetta 4b: Claude su un tipo — analisi, istruzioni e chi rivede; la riga lo dice", async () => {
+    const user = userEvent.setup();
+    const list = await open(LEAD);
+    await user.click(within(list).getByRole("button", { name: "Claude on Brief" }));
+    const dialog = await screen.findByRole("dialog", { name: "Claude on “Brief”" });
+    expect(within(dialog).queryByLabelText("Instructions for Claude")).toBeNull();
+    await user.selectOptions(within(dialog).getByLabelText("Claude's work"), "analysis");
+    await user.type(within(dialog).getByLabelText("Instructions for Claude"), "Tre concorrenti, prezzi e recensioni.");
+    await user.selectOptions(within(dialog).getByLabelText("Who reviews"), "role:project_lead");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(state.projectTaskTypes.find((x) => x.id === "ptt-mkx-brief")).toMatchObject({
+      claudeWork: "analysis",
+      claudeInstructions: "Tre concorrenti, prezzi e recensioni.",
+      reviewer: { role: "project_lead" },
+    });
+    expect(await within(list).findByRole("listitem", { name: "Brief" })).toHaveTextContent("Claude: web analysis");
+  });
+
+  it("review C2: un revisore non più valido compare disattivato e non blocca il salvataggio; le scelte sono solo chi può confermare", async () => {
+    const user = userEvent.setup();
+    grantProjectRole("p-sara", "prj-mkx", "viewer");
+    const brief = state.projectTaskTypes.find((x) => x.id === "ptt-mkx-brief")!;
+    Object.assign(brief, { claudeWork: "analysis", reviewer: { personId: "p-sara" } });
+    const list = await open(LEAD);
+    await user.click(within(list).getByRole("button", { name: "Claude on Brief" }));
+    const dialog = await screen.findByRole("dialog", { name: "Claude on “Brief”" });
+    const select = within(dialog).getByLabelText("Who reviews") as HTMLSelectElement;
+    const stale = within(select).getByRole("option", { name: "No longer valid: cannot confirm" }) as HTMLOptionElement;
+    expect(stale.disabled).toBe(true);
+    expect(within(select).queryByRole("option", { name: /Sara/ })).toBeNull();
+    expect(within(select).queryByRole("option", { name: "Viewer" })).toBeNull();
+    await user.type(within(dialog).getByLabelText("Instructions for Claude"), "Prezzi medi.");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(brief).toMatchObject({ claudeInstructions: "Prezzi medi.", reviewer: { personId: "p-sara" } });
+  });
+
+  it("verifica della review, C2: un revisore VALIDO per permesso in più non è «non più valido», e un ruolo fatto a mano con `tickets.edit` è fra le scelte", async () => {
+    const user = userEvent.setup();
+    grantProjectRole("p-sara", "prj-mkx", "viewer");
+    grantProjectPermission("p-sara", "prj-mkx", "tickets.edit");
+    writeAccess((s) => {
+      s.roles.push({ id: "role-rev", key: "rm-rev", scope: "project", name: "Market reviewers", preset: false, permissions: ["tickets.view_all", "tickets.edit"] });
+    });
+    const brief = state.projectTaskTypes.find((x) => x.id === "ptt-mkx-brief")!;
+    Object.assign(brief, { claudeWork: "analysis", reviewer: { personId: "p-sara" } });
+    const list = await open(LEAD);
+    await user.click(within(list).getByRole("button", { name: "Claude on Brief" }));
+    const dialog = await screen.findByRole("dialog", { name: "Claude on “Brief”" });
+    const select = within(dialog).getByLabelText("Who reviews") as HTMLSelectElement;
+    expect(await within(select).findByRole("option", { name: "Market reviewers" })).toBeInTheDocument();
+    expect(within(select).queryByRole("option", { name: "No longer valid: cannot confirm" })).toBeNull();
+    expect(select.value).toBe("person:p-sara");
+    await user.selectOptions(select, "Market reviewers");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(brief.reviewer).toEqual({ role: "rm-rev" });
   });
 
   it("un Developer li legge senza poterli cambiare", async () => {

@@ -733,16 +733,16 @@ function DraftNote({
         <ul aria-label={t("taskDetail.customFields.sources")} className="flex flex-col gap-0.5">
           {draft.meta.sources.map((s) => (
             <li key={s.url} className="min-w-0 truncate text-sm">
-              {/* Una fonte viene dal web (contenuto non fidato): un link solo se è http(s). */}
+              {/* Una fonte viene dal web (contenuto non fidato): un link solo se è http(s), e il
+                  testo del link è il DOMINIO vero dell'URL (fetta 4b): il titolo, che viene da
+                  fuori, non può far credere a un altro sito; resta accanto, come testo. */}
               {isHttpUrl(s.url) ? (
-                <a
-                  href={s.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-ink-muted underline"
-                >
-                  {s.title || s.url}
-                </a>
+                <>
+                  <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-ink-muted underline">
+                    {domainOf(s.url)}
+                  </a>
+                  {s.title && <span className="ml-1.5 text-ink-faint">{s.title}</span>}
+                </>
               ) : (
                 <span className="text-ink-muted">{s.title || s.url}</span>
               )}
@@ -779,4 +779,13 @@ function DraftNote({
       )}
     </div>
   );
+}
+
+/** Il dominio di una fonte (senza «www.»), o l'URL se non si legge. */
+function domainOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
 }

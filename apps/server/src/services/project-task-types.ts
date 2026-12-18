@@ -1,8 +1,9 @@
 import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { InstancePermission } from "@stubwise/shared";
-import { projects, projectTaskTypes, tickets, type Db } from "@stubwise/db";
-import type { CreateProjectTaskTypeInput, ProjectTaskType, UpdateProjectTaskTypeInput } from "@stubwise/shared";
+import { projects, projectTaskTypes, roles, tickets, users, type Db } from "@stubwise/db";
+import type { CreateProjectTaskTypeInput, ProjectTaskType, TaskTypeReviewer, UpdateProjectTaskTypeInput } from "@stubwise/shared";
 import { isUniqueViolation } from "../routes/shared.js";
+import { projectPermissionsOfUser } from "@stubwise/notifications";
 import { recordChange, type ChangeInput } from "./change-log.js";
 import { projectObject } from "./project-settings-log.js";
 import { visibleTasksCondition } from "./task-view.js";
@@ -39,6 +40,90 @@ export class ProjectTaskTypeError extends Error {
 const notFound = () => new ProjectTaskTypeError(404, "not_found", "Not found");
 const nameTaken = () => new ProjectTaskTypeError(409, "name_taken", "A task type with this name already exists in this project");
 const archivedAlready = () => new ProjectTaskTypeError(400, "task_type_archived", "This task type is archived");
+const invalidReviewer = () =>
+  new ProjectTaskTypeError(400, "invalid_reviewer", "The reviewer must be an active person with access to the project, or a role of the project");
+
+/**
+ * Chi rivede dopo un'analisi (sviluppo prodotti, fetta 4b, P1), verificato alla
+ * scrittura: una persona attiva, vera (mai Claude né una chiave API), con
+ * accesso al progetto; o un ruolo che esiste (la chiave di un preset o l'id
+ * di un ruolo, come le automazioni). Al lavoro la regola si rifà
+ * (`reviewerFor`): chi nel frattempo è uscito vale come «manca».
+ */
+async function checkReviewer(db: Db | Tx, projectId: string, reviewer: TaskTypeReviewer): Promise<{ reviewerUserId: string | null; reviewerRole: string | null }> {
+  if ("personId" in reviewer) {
+    const [person] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, reviewer.personId), isNull(users.deactivatedAt), eq(users.isAgent, false), eq(users.isApiKey, false)));
+    if (!person) throw invalidReviewer();
+    // Review della 4b (B1): chi rivede deve poter CONFERMARE le bozze. I permessi effettivi
+    // (ruolo ∪ personali ∪ reparto; full admin compresi) dicono anche se vede il progetto.
+    if ((await projectPermissionsOfUser(db, person.id, projectId))?.has("tickets.edit") !== true) throw invalidReviewer();
+    return { reviewerUserId: person.id, reviewerRole: null };
+  }
+  // B1: solo un ruolo di PROGETTO che contiene `tickets.edit`.
+  const [role] = await db
+    .select({ id: roles.id })
+    .from(roles)
+    .where(
+      and(
+        sql`(${roles.presetKey} = ${reviewer.role} or ${roles.id}::text = ${reviewer.role})`,
+        eq(roles.scope, "project"),
+        sql`${roles.permissions} @> array['tickets.edit']::text[]`,
+      ),
+    )
+    .limit(1);
+  if (!role) throw invalidReviewer();
+  return { reviewerUserId: null, reviewerRole: reviewer.role };
+}
+
+const reviewerOf = (r: Pick<TypeRow, "reviewerUserId" | "reviewerRole">): TaskTypeReviewer | null =>
+  r.reviewerUserId ? { personId: r.reviewerUserId } : r.reviewerRole ? { role: r.reviewerRole } : null;
+const reviewerText = (r: TaskTypeReviewer | null) => (r === null ? null : "personId" in r ? `person:${r.personId}` : `role:${r.role}`);
+
+/** Le impostazioni di Claude della richiesta, pronte per la riga; gli assenti restano. */
+async function claudeSettingsOf(
+  db: Db | Tx,
+  projectId: string,
+  body: Pick<UpdateProjectTaskTypeInput, "claudeWork" | "claudeInstructions" | "reviewer">,
+): Promise<Partial<Pick<TypeRow, "claudeWork" | "claudeInstructions" | "reviewerUserId" | "reviewerRole">>> {
+  const out: Partial<Pick<TypeRow, "claudeWork" | "claudeInstructions" | "reviewerUserId" | "reviewerRole">> = {};
+  if (body.claudeWork !== undefined) out.claudeWork = body.claudeWork;
+  if (body.claudeInstructions !== undefined) out.claudeInstructions = body.claudeInstructions?.trim() ? body.claudeInstructions.trim() : null;
+  if (body.reviewer !== undefined) Object.assign(out, body.reviewer === null ? { reviewerUserId: null, reviewerRole: null } : await checkReviewer(db, projectId, body.reviewer));
+  return out;
+}
+
+/**
+ * Una voce del registro per ogni impostazione di Claude cambiata (review della
+ * 4b, B2): `params.setting` e i soli valori leggibili, mai prima/dopo grezzi.
+ * La strada (`work`), chi rivede (`reviewerRole`, la chiave di un preset che il
+ * client traduce, o `reviewerName`, il nome di allora di una persona o di un
+ * ruolo personalizzato: mai un id), e per le istruzioni NIENTE testo: la frase
+ * dice solo che sono cambiate.
+ */
+async function claudeSettingChanges(db: Db | Tx, before: TypeRow, after: TypeRow): Promise<Record<string, string>[]> {
+  const out: Record<string, string>[] = [];
+  if (before.claudeWork !== after.claudeWork) out.push({ setting: "claudeWork", work: after.claudeWork });
+  if (before.claudeInstructions !== after.claudeInstructions) out.push({ setting: "claudeInstructions" });
+  if (reviewerText(reviewerOf(before)) !== reviewerText(reviewerOf(after))) {
+    if (after.reviewerRole) {
+      // Verifica della review, B2: un ruolo personalizzato si scrive col suo nome, non con l'id.
+      const [role] = await db
+        .select({ presetKey: roles.presetKey, name: roles.name })
+        .from(roles)
+        .where(sql`(${roles.presetKey} = ${after.reviewerRole} or ${roles.id}::text = ${after.reviewerRole})`)
+        .limit(1);
+      if (role?.presetKey) out.push({ setting: "reviewer", reviewerRole: role.presetKey });
+      else out.push({ setting: "reviewer", reviewerName: role?.name ?? "" });
+    } else if (after.reviewerUserId) {
+      const [p] = await db.select({ name: sql<string>`coalesce(nullif(${users.displayName}, ''), ${users.email})` }).from(users).where(eq(users.id, after.reviewerUserId));
+      out.push({ setting: "reviewer", reviewerName: p?.name ?? "" });
+    } else out.push({ setting: "reviewer" });
+  }
+  return out;
+}
 
 const typeObject = (t: Pick<TypeRow, "id" | "name">) => ({ type: "project_task_type", id: t.id, label: t.name });
 const actorOf = (actor: Actor): ChangeInput["actor"] => ({ id: actor.id, email: actor.email, ...(actor.isAgent ? { isAgent: true } : {}) });
@@ -91,6 +176,9 @@ async function views(db: Db, rows: TypeRow[], viewer: Viewer): Promise<ProjectTa
     archivedAt: r.archivedAt?.toISOString() ?? null,
     taskCount: countOf.get(r.id) ?? 0,
     createdAt: r.createdAt.toISOString(),
+    claudeWork: r.claudeWork,
+    claudeInstructions: r.claudeInstructions,
+    reviewer: reviewerOf(r),
   }));
 }
 
@@ -107,6 +195,7 @@ export async function createProjectTaskType(db: Db, actor: Actor, projectId: str
   const name = body.name.trim();
   const row = await db.transaction(async (tx) => {
     if (await nameInUse(tx, projectId, name)) throw nameTaken();
+    const claude = await claudeSettingsOf(tx, projectId, body);
     // In fondo, dopo tutti (anche gli archiviati: tornerebbero in mezzo se un giorno si riattivassero).
     const [{ last }] = (await tx.select({ last: max(projectTaskTypes.position) }).from(projectTaskTypes).where(eq(projectTaskTypes.projectId, projectId))) as [
       { last: number | null },
@@ -115,7 +204,7 @@ export async function createProjectTaskType(db: Db, actor: Actor, projectId: str
     try {
       [created] = (await tx
         .insert(projectTaskTypes)
-        .values({ projectId, name, position: (last ?? 0) + 1, createdByUserId: actor.id })
+        .values({ projectId, name, position: (last ?? 0) + 1, createdByUserId: actor.id, ...claude })
         .returning()) as [TypeRow];
     } catch (error) {
       if (isUniqueViolation(error)) throw nameTaken();
@@ -127,7 +216,11 @@ export async function createProjectTaskType(db: Db, actor: Actor, projectId: str
   return (await views(db, [row], actor))[0]!;
 }
 
-/** Rinomina (oggi l'unico campo). Un tipo archiviato non si tocca. Lo stesso nome non è un cambio. */
+/**
+ * Rinomina e, dalla fetta 4b, le impostazioni di Claude (strada, istruzioni,
+ * chi rivede). Un tipo archiviato non si tocca. Lo stesso valore non è un
+ * cambio; ogni cambio lascia la sua voce nel registro.
+ */
 export async function updateProjectTaskType(
   db: Db,
   actor: Actor,
@@ -137,15 +230,17 @@ export async function updateProjectTaskType(
 ): Promise<ProjectTaskType> {
   const current = await typeOfProject(db, projectId, taskTypeId);
   if (current.archivedAt) throw archivedAlready();
-  const name = body.name?.trim();
-  if (name === undefined || name === current.name) return (await views(db, [current], actor))[0]!;
+  const trimmed = body.name?.trim();
+  const name = trimmed === undefined || trimmed === current.name ? undefined : trimmed;
   const row = await db.transaction(async (tx) => {
-    if (await nameInUse(tx, projectId, name, taskTypeId)) throw nameTaken();
+    if (name !== undefined && (await nameInUse(tx, projectId, name, taskTypeId))) throw nameTaken();
+    const claude = await claudeSettingsOf(tx, projectId, body);
+    if (name === undefined && Object.keys(claude).length === 0) return current;
     let updated: TypeRow | undefined;
     try {
       [updated] = await tx
         .update(projectTaskTypes)
-        .set({ name, updatedAt: new Date() })
+        .set({ ...(name !== undefined ? { name } : {}), ...claude, updatedAt: new Date() })
         .where(and(eq(projectTaskTypes.id, taskTypeId), isNull(projectTaskTypes.archivedAt)))
         .returning();
     } catch (error) {
@@ -153,12 +248,17 @@ export async function updateProjectTaskType(
       throw error;
     }
     if (!updated) throw archivedAlready();
-    await recordChange(tx, {
-      type: "project.task_type_updated",
-      actor: actorOf(actor),
-      projectId,
-      data: { object: typeObject(updated), before: current.name, after: updated.name },
-    });
+    if (name !== undefined) {
+      await recordChange(tx, {
+        type: "project.task_type_updated",
+        actor: actorOf(actor),
+        projectId,
+        data: { object: typeObject(updated), before: current.name, after: updated.name },
+      });
+    }
+    for (const params of await claudeSettingChanges(tx, current, updated)) {
+      await recordChange(tx, { type: "project.task_type_updated", actor: actorOf(actor), projectId, data: { object: typeObject(updated), params } });
+    }
     return updated;
   });
   return (await views(db, [row], actor))[0]!;

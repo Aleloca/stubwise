@@ -136,6 +136,7 @@ export default defineConfig({
             { label: "Home and Decide", slug: "app/home" },
             { label: "Project overview", slug: "app/overview" },
             { label: "Tasks", slug: "app/tasks" },
+            { label: "Task types and Claude's analysis", slug: "app/task-analysis" },
             { label: "Planning and filters", slug: "app/planning" },
             { label: "Requests", slug: "app/requests" },
             { label: "Closing what's done", slug: "app/closures" },

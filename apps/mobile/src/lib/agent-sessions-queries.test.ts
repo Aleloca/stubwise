@@ -104,7 +104,8 @@ describe("lookup del ticket", () => {
     const terminal = aiJobStatusSchema.options.filter(
       (status) => !shouldPollAgentSessionLookup({ jobStatus: status, found: false, focused: true }),
     );
-    expect(terminal.sort()).toEqual(["failed", "pr_closed", "pr_merged", "pr_opened", "skipped"]);
+    // `completed` (fetta 4b): un lavoro finito senza PR.
+    expect(terminal.sort()).toEqual(["completed", "failed", "pr_closed", "pr_merged", "pr_opened", "skipped"]);
     expect(shouldPollAgentSessionLookup({ jobStatus: UNKNOWN, found: false, focused: true })).toBe(true);
     // @ts-expect-error uno stato inventato non è un AiJobStatus: il tipo lo rifiuta
     shouldPollAgentSessionLookup({ jobStatus: "fixingg", found: false, focused: true });

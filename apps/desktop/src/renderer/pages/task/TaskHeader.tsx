@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { featureIntegrated } from "../../data/integration";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useCloseGuard } from "../tasks/closeGuard";
 import { TODAY } from "../../data/dates";
 import {
   useDepartments,
@@ -355,6 +356,7 @@ export function TaskHeader({
   const me = viewer.personId;
   const toast = useToast();
   const change = useInlineUpdate();
+  const closeGuard = useCloseGuard();
   const statuses = useProjectStatuses(task.projectId).data;
   const members = useProjectMembers(task.projectId);
   const departments = useDepartments().data;
@@ -471,12 +473,14 @@ export function TaskHeader({
                 blockedReason={blocked}
                 onPick={(statusId) => {
                   close();
-                  if (statusId !== task.statusId) change(task, { statusId });
+                  // Fetta 4b (P2): chiudere con bozze di Claude da confermare chiede conferma.
+                  if (statusId !== task.statusId) closeGuard.guard([task], statuses?.find((s) => s.id === statusId), () => change(task, { statusId }));
                 }}
               />
             </MenuGroup>
           )}
         </MenuField>
+        {closeGuard.dialog}
 
         {blocked && (
           <Field label={t("taskDetail.fields.blocked")}>

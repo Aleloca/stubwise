@@ -161,7 +161,8 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
   const pausedBlock = (projectId: string | null): AiBlockView | null => queuedJobBlock("queued", pausedOf(projectId));
   const codeOf = (projectId: string | null) => (projectId ? (projectById.get(projectId)?.code ?? "") : "");
 
-  type Raw = Omit<InstanceJob, "workerId" | "retry" | "retryNeeds" | "retryBlock" | "retryStopsAtPlan"> & { retryFacts?: RetryFacts };
+  // `workKind` (fetta 4b) solo sui lavori delle task: gli altri valgono `code`, il default dello schema.
+  type Raw = Omit<InstanceJob, "workerId" | "retry" | "retryNeeds" | "retryBlock" | "retryStopsAtPlan" | "workKind"> & { workKind?: InstanceJob["workKind"]; retryFacts?: RetryFacts };
   const raw: Raw[] = [];
 
   // 1. I job delle task (fix e correzioni): in corso, in coda, fermi, falliti negli ultimi 7 giorni.
@@ -175,6 +176,7 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
       startedAt: aiJobs.startedAt,
       finishedAt: aiJobs.finishedAt,
       failureSummary: aiJobs.failureSummary,
+      workKind: aiJobs.workKind,
       ticketTitle: tickets.title,
       ticketNumber: tickets.number,
       ticketStatus: ticketStatusSql,
@@ -195,7 +197,7 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
   const laterJobs = ticketIds.length
     ? await db.select({ ticketId: aiJobs.ticketId, createdAt: aiJobs.createdAt, status: aiJobs.status }).from(aiJobs).where(inArray(aiJobs.ticketId, ticketIds))
     : [];
-  const TERMINAL = new Set(["failed", "pr_opened", "pr_merged", "pr_closed", "skipped"]);
+  const TERMINAL = new Set(["failed", "pr_opened", "pr_merged", "pr_closed", "skipped", "completed"]);
   const closed = new Set<string>(CLOSED_TICKET_STATUSES as readonly string[]);
   for (const j of jobs) {
     const code = `${codeOf(j.projectId)}-${j.ticketNumber}`;
@@ -205,6 +207,7 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
     raw.push({
       id: j.id,
       kind,
+      workKind: j.workKind,
       projectId: j.projectId,
       projectCode: codeOf(j.projectId),
       title: j.ticketTitle,
@@ -338,7 +341,7 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
 
   const jobsView: InstanceJob[] = shown.map(({ retryFacts, ...j }) => {
     const r = retryFacts ? retryCheck(retryFacts, permsOf(j.projectId), budgetReached, now) : { retry: "unavailable" as const, retryNeeds: null, retryBlock: null, retryStopsAtPlan: false };
-    return { ...j, workerId: workerOfJob.get(j.id) ?? null, retry: r.retry, retryNeeds: r.retryNeeds, retryBlock: r.retryBlock, retryStopsAtPlan: r.retryStopsAtPlan };
+    return { ...j, workKind: j.workKind ?? "code", workerId: workerOfJob.get(j.id) ?? null, retry: r.retry, retryNeeds: r.retryNeeds, retryBlock: r.retryBlock, retryStopsAtPlan: r.retryStopsAtPlan };
   });
 
   // Le code: i progetti visibili con lavoro o in pausa.
@@ -426,7 +429,7 @@ export async function retryFactsOf(db: Db, jobId: string): Promise<(RetryFacts &
     .select({ status: aiJobs.status })
     .from(aiJobs)
     .where(and(eq(aiJobs.ticketId, j.ticketId), ne(aiJobs.id, jobId), sql`${aiJobs.createdAt} > (SELECT created_at FROM ai_jobs WHERE id = ${jobId})`));
-  const TERMINAL = new Set(["failed", "pr_opened", "pr_merged", "pr_closed", "skipped"]);
+  const TERMINAL = new Set(["failed", "pr_opened", "pr_merged", "pr_closed", "skipped", "completed"]);
   return {
     status: j.status,
     isCorrection: j.correctionId !== null,

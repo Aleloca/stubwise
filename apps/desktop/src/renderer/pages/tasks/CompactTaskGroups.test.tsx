@@ -6,6 +6,7 @@ import { COMPACT_QUERY } from "../../layout/compact";
 import { setMatchMedia } from "../../test/setup";
 import { renderRoute } from "../../test/renderRoute";
 import { clearToasts } from "../../tasks-ui/Toast";
+import { state } from "../../data/store";
 
 beforeEach(() => {
   setLatency(0);
@@ -80,6 +81,32 @@ describe("Tasks nel compatto: elenco raggruppato per stato", () => {
     // Lo stesso annuncio della board.
     expect(screen.getByTestId("board-announcer")).toHaveTextContent(`${code} moved to ${target.name}.`);
     await waitFor(() => expect(panel).toHaveTextContent(target.name));
+  });
+
+  it("fetta 4b (verifica della review, C3): chiudere una task con bozze chiede prima, e «spostata» si annuncia solo dopo la conferma", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const statuses = await listProjectStatuses("prj-mkx");
+    const closed = statuses.find((s) => s.family === "closed")!;
+    // `t-mkx-1` ha bozze di Claude nel seme; nel seme è chiusa, qui la si riapre perché sia nell'elenco.
+    const task = state.tasksById.get("t-mkx-1")!;
+    task.statusId = statuses.find((s) => s.family === "todo")!.id;
+    const code = task.code;
+    const user = userEvent.setup();
+    renderRoute("/p/MKX/tasks?view=board", "p-giulia");
+    await waitFor(() => expect(document.querySelector(`[data-task-row="${code}"]`)).not.toBeNull());
+    const announcer = () => screen.getByTestId("board-announcer");
+    const pick = async () => {
+      await user.click(screen.getByRole("button", { name: `Actions for ${code}` }));
+      await user.click(within(screen.getByRole("menu", { name: `Actions for ${code}` })).getByRole("menuitemradio", { name: closed.name }));
+    };
+    await pick();
+    await screen.findByRole("dialog", { name: "Close with drafts to confirm?" });
+    expect(announcer()).not.toHaveTextContent("moved to");
+    await user.click(screen.getByRole("button", { name: "Don't close" }));
+    expect(announcer()).not.toHaveTextContent("moved to");
+    await pick();
+    await user.click(await screen.findByRole("button", { name: "Close anyway" }));
+    await waitFor(() => expect(announcer()).toHaveTextContent(`${code} moved to ${closed.name}.`));
   });
 
   it("se lo spostamento non riesce, la riga resta e il messaggio è quello della board", async () => {

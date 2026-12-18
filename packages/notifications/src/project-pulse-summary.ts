@@ -255,7 +255,8 @@ const LIVE_JOB_STATUSES = PULSE_BLOCKING_JOB_STATUSES;
  * arrivato a niente) dal resto — non è un giudizio sulla qualità del lavoro,
  * solo il fatto che qualcosa di rivedibile sia uscito.
  */
-const DELIVERED_JOB_STATUSES = ["pr_opened", "pr_merged"] as const;
+// `completed` (fetta 4b): un'analisi ha consegnato le sue bozze.
+const DELIVERED_JOB_STATUSES = ["pr_opened", "pr_merged", "completed"] as const;
 
 /**
  * PERCHÉ questo ticket è fermo. Pura, e separata dalla query apposta: è la

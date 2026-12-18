@@ -1,6 +1,7 @@
 import { blockRefusalText } from "../../tasks-ui/blocked";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCloseGuard } from "./closeGuard";
 import { useUpdateTask } from "../../data/queries";
 import type { Task } from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
@@ -43,6 +44,7 @@ export function CompactTaskGroups({
   const { viewer } = useViewer();
   const toast = useToast();
   const update = useUpdateTask();
+  const closeGuard = useCloseGuard();
   const columns = useColumns(ctx, projectId);
   const [showOlder, setShowOlder] = useState<Set<string>>(new Set());
   const [announcement, setAnnouncement] = useState("");
@@ -55,15 +57,22 @@ export function CompactTaskGroups({
       setAnnouncement(t("tasks.board.unchanged", { code: task.code, column: column.name }));
       return;
     }
-    setAnnouncement(t("tasks.board.dropped", { code: task.code, column: column.name }));
-    update.mutate(
-      { id: task.id, patch },
-      // Sviluppo prodotti, fetta 2 (review della #220, D1): il blocco vero e gli altri rifiuti dicono il loro perché.
-      { onError: (error) => toast.error(blockRefusalText(t, error, task.code) ?? t("tasks.board.moveFailed", { code: task.code })) },
-    );
+    // Fetta 4b (review C3 e la sua verifica): chiudere con bozze di Claude da confermare chiede
+    // conferma, e «spostata» si annuncia solo quando lo spostamento parte.
+    const target = patch.statusId ? ctx.statuses.find((s) => s.id === patch.statusId) : undefined;
+    closeGuard.guard([task], target, () => {
+      setAnnouncement(t("tasks.board.dropped", { code: task.code, column: column.name }));
+      update.mutate(
+        { id: task.id, patch },
+        // Sviluppo prodotti, fetta 2 (review della #220, D1): il blocco vero e gli altri rifiuti dicono il loro perché.
+        { onError: (error) => toast.error(blockRefusalText(t, error, task.code) ?? t("tasks.board.moveFailed", { code: task.code })) },
+      );
+    });
   }
 
   return (
+    <>
+    {closeGuard.dialog}
     <div className="flex flex-col gap-5 px-4 pt-2 pb-6">
       <span data-testid="board-announcer" role="status" aria-live="polite" className="sr-only">
         {announcement}
@@ -141,5 +150,6 @@ export function CompactTaskGroups({
         );
       })}
     </div>
+    </>
   );
 }

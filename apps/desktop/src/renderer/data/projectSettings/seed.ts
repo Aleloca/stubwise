@@ -225,6 +225,20 @@ export const PROJECT_TASK_TYPES: ProjectTaskTypeRecord[] = [
   { id: "ptt-mkx-creative", projectId: "prj-mkx", name: "Creative", position: 2, archivedAt: null, createdAt: "2026-10-01T09:01:00Z", createdById: "p-giulia" },
   { id: "ptt-mkx-media", projectId: "prj-mkx", name: "Media plan", position: 3, archivedAt: null, createdAt: "2026-10-01T09:02:00Z", createdById: "p-giulia" },
   { id: "ptt-mkx-print", projectId: "prj-mkx", name: "Print", position: 4, archivedAt: "2026-11-20T09:00:00Z", createdAt: "2026-10-01T09:03:00Z", createdById: "p-giulia" },
+  // Sviluppo prodotti, fetta 4b (review C4): un tipo «analisi» in ACQ. Assegnare Claude a una
+  // task di questo tipo fa scrivere le bozze dei campi, con fonti e stime, e la porta in revisione.
+  {
+    id: "ptt-acq-analysis",
+    projectId: "prj-acq",
+    name: "Market analysis",
+    position: 1,
+    archivedAt: null,
+    createdAt: "2026-12-18T09:00:00Z",
+    createdById: "p-laura",
+    claudeWork: "analysis",
+    claudeInstructions: "Find at least three competitors sold online, with prices. Monthly searches are an estimate.",
+    reviewer: { role: "project_lead" },
+  },
 ];
 
 /**
@@ -233,6 +247,8 @@ export const PROJECT_TASK_TYPES: ProjectTaskTypeRecord[] = [
  * e un'opzione archiviata, per vedere com'è.
  */
 export const CUSTOM_FIELD_GROUPS: CustomFieldGroupRecord[] = [
+  // Fetta 4b (C4): il gruppo del tipo «analisi» di ACQ.
+  { id: "cfg-acq-analysis", projectId: "prj-acq", name: "Market", appliesTo: "task_type", taskTypeId: "ptt-acq-analysis", position: 1, archivedAt: null, createdAt: "2026-12-18T09:01:00Z", createdById: "p-laura" },
   { id: "cfg-mkx-campaign", projectId: "prj-mkx", name: "Campaign", appliesTo: "milestone", taskTypeId: null, position: 1, archivedAt: null, createdAt: "2026-10-02T09:00:00Z", createdById: "p-giulia" },
   { id: "cfg-mkx-brief", projectId: "prj-mkx", name: "Brief", appliesTo: "task_type", taskTypeId: "ptt-mkx-brief", position: 1, archivedAt: null, createdAt: "2026-10-02T09:01:00Z", createdById: "p-giulia" },
 ];
@@ -307,7 +323,7 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
     updatedById: null,
     draft: {
       value: "Families renovating a kitchen, 35–55, in northern Italy.",
-      meta: { sources: [{ url: "https://example.com/kitchen-market-report", title: "Kitchen market report" }], estimate: true, note: "From two market reports; the age range is an estimate." },
+      meta: { sources: [{ url: "https://example.com/kitchen-market-report", title: "Kitchen market report" }], estimate: true, note: "From two market reports; the age range is an estimate.", provider: "web" },
       byId: "p-claude",
       at: "2026-10-04T09:00:00Z",
     },
@@ -328,7 +344,7 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
         { id: "cfr-mkx-2", cells: { name: "Casa Legno", price: 7600, rating: 3.8 } },
         { id: "cfr-mkx-3", cells: { name: "Linea Sud", price: 9400, link: "https://example.com/linea-sud", rating: 4.5 } },
       ],
-      meta: { sources: [{ url: "https://example.com/linea-sud", title: "Linea Sud catalogue" }], estimate: false, note: "A third competitor from the 2026 catalogue." },
+      meta: { sources: [{ url: "https://example.com/linea-sud", title: "Linea Sud catalogue" }], estimate: false, note: "A third competitor from the 2026 catalogue.", provider: "web" },
       byId: "p-claude",
       at: "2026-10-07T09:00:00Z",
     },
@@ -345,9 +361,35 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
     updatedById: null,
     draft: {
       value: "2027-03-15",
-      meta: { sources: [{ url: "https://example.com/trade-fair-calendar", title: "Trade fair calendar" }], estimate: true, note: "Two weeks before the spring trade fair." },
+      meta: { sources: [{ url: "https://example.com/trade-fair-calendar", title: "Trade fair calendar" }], estimate: true, note: "Two weeks before the spring trade fair.", provider: "web" },
       byId: "p-claude",
       at: "2026-10-04T09:30:00Z",
     },
   },
 ];
+
+/** Fetta 4b (C4): i campi del gruppo «Market» del tipo «analisi» di ACQ (in coda ai campi del seme). */
+const ANALYSIS_SEED_FIELDS: CustomFieldRecord[] = [
+  { id: "cf-acq-price", projectId: "prj-acq", groupId: "cfg-acq-analysis", key: "avg_price", label: "Average price", type: "currency", required: false, config: { currency: "EUR" }, position: 1, archivedAt: null, createdAt: "2026-12-18T09:02:00Z", createdById: "p-laura" },
+  { id: "cf-acq-searches", projectId: "prj-acq", groupId: "cfg-acq-analysis", key: "monthly_searches", label: "Monthly searches", type: "number", required: false, config: { decimals: 0 }, position: 2, archivedAt: null, createdAt: "2026-12-18T09:03:00Z", createdById: "p-laura" },
+  {
+    id: "cf-acq-competitors",
+    projectId: "prj-acq",
+    groupId: "cfg-acq-analysis",
+    key: "competitors",
+    label: "Competitors",
+    type: "table",
+    required: false,
+    config: {
+      columns: [
+        { id: "cfc-acq-name", key: "name", label: "Name", type: "text", config: {}, archived: false },
+        { id: "cfc-acq-price", key: "price", label: "Price", type: "currency", config: { currency: "EUR" }, archived: false },
+      ],
+    },
+    position: 3,
+    archivedAt: null,
+    createdAt: "2026-12-18T09:04:00Z",
+    createdById: "p-laura",
+  },
+];
+CUSTOM_FIELDS.push(...ANALYSIS_SEED_FIELDS);

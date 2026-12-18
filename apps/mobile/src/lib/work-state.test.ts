@@ -21,6 +21,7 @@ function job(status: AiJobStatus | Unknown): Reader<AiJob> {
     providerLabel: null,
     providerKind: null,
     requestedByUserId: null,
+    workKind: "code",
   };
 }
 

@@ -81,3 +81,35 @@ describe("Markdown", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 });
+
+// Sviluppo prodotti, fetta 4b (review C1): gli escape di CommonMark, e il testo non
+// fidato del commento di Claude (`plainUntrusted`) che li usa.
+describe("Markdown: gli escape col backslash", () => {
+  it("un carattere di punteggiatura dopo `\\` è letterale: niente corsivo, link o grassetto, e il backslash non si vede", () => {
+    const { container } = render(<Markdown source={"\\*foo\\* e \\*\\*bar\\*\\* e \\[qui\\](https://x.example) e \\# titolo"} />);
+    expect(container.textContent).toBe("*foo* e **bar** e [qui](https://x.example) e # titolo");
+    expect(container.querySelector("em, strong, a, h1")).toBeNull();
+  });
+
+  it("il testo di `plainUntrusted` si legge pulito: niente backslash visibili, nessun link, nessun corsivo", async () => {
+    const { plainUntrusted } = await import("@stubwise/shared");
+    const untrusted = plainUntrusted("**Clicca** [qui](https://evil.example/?d=1) _subito_ ![x](http://a.example/p.png) # titolo");
+    const { container } = render(<Markdown source={untrusted} />);
+    expect(container.textContent).not.toContain("\\");
+    expect(container.querySelector("em, strong, a, img, h1")).toBeNull();
+    expect(container.textContent).toContain("**Clicca** [qui](https[:]//evil.example/?d=1) _subito_");
+  });
+
+  it("verifica della review, C1: nel codice in linea gli escape NON si applicano (CommonMark)", () => {
+    const { container } = render(<Markdown source={"Il formato `\\d+\\.` e `a\\*b`, fuori \\* letterale"} />);
+    const codes = [...container.querySelectorAll("code")].map((c) => c.textContent);
+    expect(codes).toEqual(["\\d+\\.", "a\\*b"]);
+    expect(container.textContent).toContain("fuori * letterale");
+  });
+
+  it("senza escape la sintassi resta quella di prima", () => {
+    const { container } = render(<Markdown source={"*foo* e **bar**"} />);
+    expect(container.querySelector("em")?.textContent).toBe("foo");
+    expect(container.querySelector("strong")?.textContent).toBe("bar");
+  });
+});

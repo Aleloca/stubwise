@@ -1087,6 +1087,8 @@ export const TERMINAL_JOB_STATUSES = [
   "pr_closed",
   "failed",
   "skipped",
+  // Sviluppo prodotti, fetta 4b: un lavoro finito senza PR (l'analisi).
+  "completed",
 ] as const satisfies readonly AiJobStatus[];
 
 /** La riga che il job di una correzione riconciliata riceve nel log. */

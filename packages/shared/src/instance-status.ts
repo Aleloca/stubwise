@@ -52,6 +52,8 @@ export const instanceJobSchema = z.object({
   summary: z.string().nullable().default(null),
   startFailed: z.boolean().default(false),
   superseded: z.boolean().default(false),
+  /** Sviluppo prodotti, fetta 4b (review B4): un lavoro di una task, codice o analisi. Additivo. */
+  workKind: z.enum(["code", "analysis"]).default("code"),
 });
 export type InstanceJob = z.infer<typeof instanceJobSchema>;
 

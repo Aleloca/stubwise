@@ -38,7 +38,9 @@ describe("Traguardo → pagina", () => {
     expect(row(list, "Owner")).toHaveTextContent("Giulia");
     const launch = row(list, "Launch date");
     await waitFor(() => expect(within(launch).getByText(/Claude's draft/)).toBeInTheDocument());
-    expect(within(launch).getByRole("link", { name: "Trade fair calendar" })).toHaveAttribute("href", "https://example.com/trade-fair-calendar");
+    // Fetta 4b (review): il testo del link di una fonte è il dominio vero dell'URL; il titolo (da fuori) resta accanto.
+    expect(within(launch).getByRole("link", { name: "example.com" })).toHaveAttribute("href", "https://example.com/trade-fair-calendar");
+    expect(launch).toHaveTextContent("Trade fair calendar");
     const own = state.tasks.filter((x) => x.milestoneId === SPRING);
     const tasks = await screen.findByRole("list", { name: "Tasks" });
     expect(within(tasks).getAllByRole("listitem")).toHaveLength(own.length);

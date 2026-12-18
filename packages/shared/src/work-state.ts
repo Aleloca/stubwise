@@ -9,7 +9,7 @@ import type { AiJobStatus } from "./schemas/ai-job.js";
  * self-repair, rilanci manuali) e quale rappresenti "come sta andando" lo
  * decide il chiamante — di norma il più recente.
  *
- * Sono 11, uno per stato della coda, NON 9: `skipped` e `rejected` esistono
+ * Sono 11 per i 12 stati della coda (`completed` e `pr_merged` sono entrambi «done»), NON 9: `skipped` e `rejected` esistono
  * apposta perché comprimerli su `failed` racconterebbe una bugia — «Fallito»
  * per un ticket che il triage ha giudicato non fixabile, o per una PR che un
  * umano ha chiuso deliberatamente.
@@ -49,6 +49,8 @@ const WORK_STATE_BY_JOB_STATUS: Record<AiJobStatus, WorkState> = {
   pr_closed: "rejected",
   awaiting_plan_approval: "waiting_approval",
   awaiting_input: "waiting_answer",
+  // Fetta 4b: un lavoro finito senza PR (l'analisi) è finito come una PR mergiata.
+  completed: "done",
 };
 
 /** Stato in parole di UN job AI. Funzione pura: nessun I/O, nessun accesso al DB. */

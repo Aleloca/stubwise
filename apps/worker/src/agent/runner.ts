@@ -48,6 +48,11 @@ export interface AgentMcpServerConfig {
  * Le chiavi sono i nomi dei server: il tool corrispondente si chiama poi
  * `mcp__<nome>__<tool>` negli `allowedTools`.
  */
+/** Una chiamata a uno strumento, o il suo risultato (`onToolEvent`). */
+export type AgentToolEvent =
+  | { kind: "use"; id: string; name: string; input: unknown }
+  | { kind: "result"; id: string; name: string | null; isError: boolean; text: string };
+
 export interface AgentMcpConfig {
   servers: Record<string, AgentMcpServerConfig>;
 }
@@ -106,7 +111,7 @@ export interface UsageTag {
    * Solo con jobId: fase per i lettori per-ticket (il CHECK
    * `agent_runs_job_phase_check` la pretende quando c'è un job).
    */
-  phase?: "triage" | "fix" | "review" | "email_classify" | "calendar_classify";
+  phase?: "triage" | "fix" | "review" | "email_classify" | "calendar_classify" | "analysis";
   /**
    * false = il chiamante scrive da sé le righe (writer storici: triage, fix,
    * correzione, review, posta — che usano `AgentRunResult.runId`). Default
@@ -190,6 +195,13 @@ export interface AgentRunOptions {
    */
   settingSources?: "";
   /**
+   * Un file di settings di QUESTO run, mappato su `--settings <path>` (vale
+   * anche con `settingSources: ""`, provato sul CLI 2.1.322). Serve agli hook
+   * del run: il lavoro di analisi (fetta 4b) ci mette la guardia di WebFetch.
+   * Omesso = nessun flag.
+   */
+  settingsFile?: string;
+  /**
    * I tool NATIVI del CLI per questo run (`--tools <lista>`, vedi
    * `native-tools.ts`): un elenco di `NATIVE_TOOLS`, oppure `""`/`[]` per
    * nessuno. ASSENTE = nessun nativo (`--tools ""`): fail-closed, perché dal CLI
@@ -233,6 +245,14 @@ export interface AgentRunOptions {
    * (ANTHROPIC_API_KEY se presente) o dall'OAuth del volume ~/.claude.
    */
   provider?: ResolvedProvider;
+  /**
+   * Chiamata (sincrona, mai bloccante) per ogni chiamata a uno strumento e per
+   * ogni suo risultato, nell'ordine dello stream. Solo StreamingClaudeRunner.
+   * La usa il lavoro di analisi (fetta 4b) per il log dei dinieghi della
+   * guardia di WebFetch e per riconoscere un WebSearch non disponibile.
+   * Un errore della callback si logga e non rompe lo stream.
+   */
+  onToolEvent?: (event: AgentToolEvent) => void;
   /** Chiamata (fire-and-forget) quando il CLI emette un rate_limit_event; `at` = istante d'arrivo. Solo StreamingClaudeRunner. */
   onRateLimit?: (info: RateLimitInfo, at: Date) => void | Promise<void>;
   /** Vedi AgentRunSession. */

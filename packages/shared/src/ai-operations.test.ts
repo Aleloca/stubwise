@@ -24,7 +24,9 @@ describe("catalogo operazioni AI", () => {
     }
     // 27 con `closures_backfill` (il backfill delle chiusure, 30 nov 2026, gruppo tickets).
     // 28 con `mail_reread` (la rilettura delle risposte, 9 dic 2026, gruppo mail).
-    expect(CONFIGURABLE_AI_OPERATIONS).toHaveLength(28);
+    // 29 con `task_analysis` (Claude su una task senza codice, sviluppo prodotti 4b, gruppo tickets).
+    expect(CONFIGURABLE_AI_OPERATIONS).toHaveLength(29);
+    expect(isConfigurableAiOperation("task_analysis")).toBe(true);
     expect(isConfigurableAiOperation("mail_reread")).toBe(true);
     expect(isConfigurableAiOperation("closures_backfill")).toBe(true);
     expect(isConfigurableAiOperation("product_doc_update")).toBe(true);
@@ -47,7 +49,7 @@ describe("catalogo operazioni AI", () => {
 
   it("i gruppi coincidono con il design §1", () => {
     expect(AI_OPERATION_GROUPS).toEqual([
-      { group: "tickets", operations: ["triage", "fix_plan", "fix_execute", "pr_review", "summary", "closures_backfill"] },
+      { group: "tickets", operations: ["triage", "fix_plan", "fix_execute", "pr_review", "summary", "closures_backfill", "task_analysis"] },
       { group: "backlog", operations: ["backlog_intake", "backlog_refine"] },
       { group: "nightly", operations: ["commit_summary", "release_notes", "docs_nightly"] },
       { group: "docs", operations: ["docs_generation", "drive_summary", "product_doc_update"] },

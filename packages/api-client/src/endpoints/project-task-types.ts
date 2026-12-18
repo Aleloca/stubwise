@@ -1,5 +1,5 @@
-import { projectTaskTypeListSchema, projectTaskTypeSchema } from "@stubwise/shared";
-import type { CreateProjectTaskTypeInput, ProjectTaskType, ProjectTaskTypeList, Reader, UpdateProjectTaskTypeInput } from "@stubwise/shared";
+import { projectTaskTypeListSchema, projectTaskTypeSchema, taskTypeReviewerChoicesSchema } from "@stubwise/shared";
+import type { CreateProjectTaskTypeInput, ProjectTaskType, ProjectTaskTypeList, Reader, TaskTypeReviewerChoices, UpdateProjectTaskTypeInput } from "@stubwise/shared";
 import type { ApiRequest } from "../client.js";
 import { seg, toQuery } from "../query.js";
 
@@ -26,6 +26,10 @@ export function createProjectTaskTypesEndpoints(request: ApiRequest) {
     /** Archivia: sparisce dalle scelte; le task che lo hanno lo tengono. */
     archive(projectId: string, taskTypeId: string): Promise<Reader<ProjectTaskType>> {
       return request("POST", `${base(projectId)}/${seg(taskTypeId)}/archive`, undefined, projectTaskTypeSchema);
+    },
+    /** Chi può rivedere un'analisi di Claude (fetta 4b): lo decide il server, coi permessi effettivi. */
+    reviewerChoices(projectId: string): Promise<Reader<TaskTypeReviewerChoices>> {
+      return request("GET", `${base(projectId)}/reviewer-choices`, undefined, taskTypeReviewerChoicesSchema);
     },
     /** Il nuovo ordine: ESATTAMENTE i tipi vivi del progetto. */
     reorder(projectId: string, ids: string[]): Promise<Reader<ProjectTaskTypeList>> {

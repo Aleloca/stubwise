@@ -984,6 +984,7 @@ describe("effectiveModelDefaults", () => {
       server_fix_plan: "sonnet",
       mail_reply_judgment: "haiku",
       product_doc_update: "sonnet",
+      task_analysis: "sonnet",
       closures_backfill: "sonnet",
       chat: "claude-opus-4-8",
       claude_chat: config.backlogModel,

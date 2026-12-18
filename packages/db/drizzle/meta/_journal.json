@@ -1898,6 +1898,20 @@
       "when": 1808265600000,
       "tag": "0278_data_events_fetta7",
       "breakpoints": true
+    },
+    {
+      "idx": 279,
+      "version": "7",
+      "when": 1808352000000,
+      "tag": "0279_task_analysis",
+      "breakpoints": true
+    },
+    {
+      "idx": 280,
+      "version": "7",
+      "when": 1808438400000,
+      "tag": "0280_analysis_phase",
+      "breakpoints": true
     }
   ]
 }

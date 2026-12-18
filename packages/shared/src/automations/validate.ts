@@ -308,7 +308,10 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
       checkRefs(step.title, scope, path, add);
       checkRefs(step.description, scope, path, add);
       const a = step.assignee;
-      if (a && Object.values(a).some((v) => blank(v)))
+      // Fetta 4b: Claude si assegna solo con un tipo «analisi» (il tipo lo controlla l'esecuzione).
+      if (a && "claude" in a) {
+        if (!step.taskTypeId) add(path, "incomplete", "Claude si assegna solo a una task di un tipo «analisi»: scegli il tipo.");
+      } else if (a && Object.values(a).some((v) => blank(v)))
         add(path, "incomplete", "Manca l'incaricato.");
       else if (a && "personRef" in a) checkPersonRef(a.personRef, scope, path, add);
       if (step.dueInDays !== null && step.dueInDays < 0)
@@ -450,7 +453,10 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
       if (requireText([["la task", step.taskKey]], path, add)) checkKey(step.taskKey, scope, path, add);
       if (ctx.projectId === null) add(path, "project_only", "«Aggiorna task» vale solo nel progetto dell'automazione.");
       const a = step.assignee;
-      if (a && Object.values(a).some((v) => blank(v))) add(path, "incomplete", "Manca l'incaricato.");
+      // Fetta 4b: Claude va bene; che la task sia un'analisi lo controlla l'esecuzione.
+      if (a && "claude" in a) {
+        // niente da completare
+      } else if (a && Object.values(a).some((v) => blank(v))) add(path, "incomplete", "Manca l'incaricato.");
       else if (a && "personRef" in a) checkPersonRef(a.personRef, scope, path, add);
       for (const rule of [step.startDate, step.dueDate]) {
         if (!rule) continue;

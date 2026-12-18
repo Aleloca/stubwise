@@ -16,6 +16,7 @@ import { Switch } from "../preferences/SubscriptionRow";
 import { dangerSolidButton, primaryButton, quietButton, secondaryButton } from "../tasks/controls";
 import { SettingsFrame } from "./SettingsFrame";
 import { ViewOnlyLine } from "./ViewOnly";
+import { TaskTypeClaudeDialog } from "./TaskTypeClaudeDialog";
 
 // Progetto → Settings → Task types (Sviluppo prodotti, fetta 1a, 14 dic 2026; piano
 // `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`, Task 8): i tipi di task
@@ -59,6 +60,7 @@ export function TaskTypesSettings({ project }: { project: Project }) {
   const reorder = useReorderProjectTaskTypes();
   const [editing, setEditing] = useState<ProjectTaskType | "new" | null>(null);
   const [archiving, setArchiving] = useState<ProjectTaskType | null>(null);
+  const [claudeOf, setClaudeOf] = useState<ProjectTaskType | null>(null);
   const canEdit = access.canEdit;
   const result = types.data;
   const items = result && result.ok ? result.items : [];
@@ -117,6 +119,7 @@ export function TaskTypesSettings({ project }: { project: Project }) {
                     {x.archivedAt && <span className="text-xs text-ink-faint">{t("taskTypes.archived")}</span>}
                   </span>
                   <span className="text-sm text-ink-muted">{t("taskTypes.tasks", { count: x.taskCount })}</span>
+                  {x.claudeWork === "analysis" && <span className="text-sm text-ink-muted">{t("taskTypes.claude.rowAnalysis")}</span>}
                 </div>
                 {canEdit && !x.archivedAt && (
                   <div className="flex shrink-0 flex-wrap items-center gap-1">
@@ -149,6 +152,14 @@ export function TaskTypesSettings({ project }: { project: Project }) {
                     <button
                       type="button"
                       className={`${quietButton} compact:min-h-11`}
+                      aria-label={t("taskTypes.claude.openLabel", { name: x.name })}
+                      onClick={() => setClaudeOf(x)}
+                    >
+                      {t("taskTypes.claude.open")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`${quietButton} compact:min-h-11`}
                       aria-label={t("taskTypes.archiveLabel", { name: x.name })}
                       onClick={() => setArchiving(x)}
                     >
@@ -171,6 +182,13 @@ export function TaskTypesSettings({ project }: { project: Project }) {
               : update.mutateAsync({ projectId: project.id, taskTypeId: editing.id, name })
           }
           onClose={() => setEditing(null)}
+        />
+      )}
+      {claudeOf && (
+        <TaskTypeClaudeDialog
+          taskType={claudeOf}
+          onSave={(settings) => update.mutateAsync({ projectId: project.id, taskTypeId: claudeOf.id, ...settings })}
+          onClose={() => setClaudeOf(null)}
         />
       )}
       {archiving && (

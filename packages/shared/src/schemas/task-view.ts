@@ -391,6 +391,8 @@ export const taskWorkRunSchema = z.object({
   outcome: z.enum(["ok", "failed", "timed_out", "stopped"]).nullable().default(null),
   /** La correzione di una PR, o un fix. */
   kind: z.enum(["fix", "correction"]).default("fix"),
+  /** Sviluppo prodotti, fetta 4b: la strada del lavoro (`analysis`: senza codice, sul web). Additivo. */
+  workKind: z.enum(["code", "analysis"]).default("code"),
   /** Solo una correzione: la PR che corregge. */
   pr: z.object({ repo: z.string(), number: z.number().int() }).nullable().default(null),
   provider: z.object({ kind: z.enum(["account", "api_key"]), name: z.string() }).nullable().default(null),

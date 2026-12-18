@@ -46,6 +46,8 @@ import type { AiProvider, NightlyRow } from "./state";
 export interface InstanceJob {
   id: string;
   kind: JobKind;
+  /** Sviluppo prodotti, fetta 4b (review B4): un lavoro di una task, codice o analisi; assente = codice. */
+  workKind?: "code" | "analysis";
   /**
    * `null`: un passo di un'automazione generale fermo per il budget prima di
    * agire in un progetto. Lo vede chi vede l'automazione; nessuna coda,
