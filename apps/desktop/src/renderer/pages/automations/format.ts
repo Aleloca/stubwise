@@ -328,6 +328,8 @@ function assigneeWords(
   if ("departmentId" in a) {
     return t("automations.steps.forDepartment", { name: names.department(a.departmentId) });
   }
+  // Fetta 4b: Claude incaricato (solo su una task «analisi»: il lavoro parte).
+  if ("claude" in a) return t("automations.steps.forClaude");
   return t("automations.steps.forRole", {
     role: t(`automations.roles.${a.projectRole}`, a.projectRole),
   });

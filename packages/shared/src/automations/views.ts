@@ -275,8 +275,8 @@ export interface SimulationTaskPreview extends SimulationAt {
   description: string;
   assigneeId: string | null;
   departmentId: string | null;
-  /** Come si è scelto l'incaricato: la persona, il reparto (senza incaricato), il primo col ruolo nel progetto, nessuno. */
-  assignedBy: "person" | "department" | "role" | "none";
+  /** Come si è scelto l'incaricato: la persona, il reparto (senza incaricato), il primo col ruolo nel progetto, Claude (fetta 4b), nessuno. */
+  assignedBy: "person" | "department" | "role" | "claude" | "none";
   role: string | null;
   /** L'avviso del registro (es. nessuno ha il ruolo: la task nascerebbe senza incaricato). */
   warning: ReasonCode | null;

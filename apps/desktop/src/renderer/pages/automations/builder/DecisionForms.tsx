@@ -317,7 +317,9 @@ export function UpdateTaskForm({ step, path, set, problems }: KindProps<"updateT
           <option value="keep">{t("automations.builder.panel.decision.unchanged")}</option>
           <option value="set">{t("automations.builder.panel.decision.change")}</option>
         </select>
-        {step.assignee && <PersonOrRole label={t("automations.builder.panel.whoDoesIt")} path={path} value={step.assignee} onChange={(assignee) => set({ assignee })} />}
+        {step.assignee && !("claude" in step.assignee) && (
+          <PersonOrRole label={t("automations.builder.panel.whoDoesIt")} path={path} value={step.assignee} onChange={(assignee) => set({ assignee })} />
+        )}
       </Field>
       <DateRuleField label={t("automations.builder.panel.rich.start")} value={step.startDate ?? null} dateKeys={keys.dates} onChange={(startDate) => set({ startDate })} />
       <DateRuleField label={t("automations.builder.panel.rich.due")} value={step.dueDate ?? null} dateKeys={keys.dates} onChange={(dueDate) => set({ dueDate })} />

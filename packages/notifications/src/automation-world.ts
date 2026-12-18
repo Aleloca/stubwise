@@ -45,6 +45,20 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
       : (await db.select({ id: projects.id }).from(projects).where(inArray(projects.id, projectIds))).map((p) => p.id),
   );
 
+  // Sviluppo prodotti, fetta 4b: i tipi «analisi» vivi dei progetti e l'utente
+  // di sistema Claude, per Claude incaricato da «crea task» e «aggiorna task».
+  const analysisTypes = new Set(
+    existing.size === 0
+      ? []
+      : (
+          await db
+            .select({ id: projectTaskTypes.id, projectId: projectTaskTypes.projectId })
+            .from(projectTaskTypes)
+            .where(and(inArray(projectTaskTypes.projectId, [...existing]), eq(projectTaskTypes.claudeWork, "analysis"), isNull(projectTaskTypes.archivedAt)))
+        ).map((r) => `${r.projectId}:${r.id}`),
+  );
+  const [claudeRow] = await db.select({ id: users.id }).from(users).where(eq(users.isAgent, true)).limit(1);
+
   // I membri dei progetti, coi ruoli (chiave del preset o id del ruolo): da
   // `project_access` (0239), quindi anche le persone di una workspace, col ruolo
   // di workspace. Chi è membro per due vie ha DUE ruoli, e li ha entrambi.
@@ -154,6 +168,10 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
       notBlank("titolo", input.title);
     },
     defaultDepartmentOf: (personId) => people.get(personId)?.departmentIds[0] ?? null,
+    // Fetta 4b: Claude incaricato (`claudeAssignment` in `@stubwise/shared`).
+    taskTypeIsAnalysis: (projectId, taskTypeId) => analysisTypes.has(`${projectId}:${taskTypeId}`),
+    claudeId: () => claudeRow?.id ?? null,
+    checkStartRuns: (owner, projectId) => need(owner, projectId, "runs.start"),
   };
 }
 

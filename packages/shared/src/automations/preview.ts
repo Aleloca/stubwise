@@ -46,7 +46,7 @@ export const render = (st: EngineState, text: string) =>
  * mai una seconda chiave. Una persona scelta e un ruolo passano così come
  * sono (il ruolo si risolve nel progetto del passo, dall'esecutore).
  */
-export function resolvePerson<T extends PersonTarget | { departmentId: string } | null>(
+export function resolvePerson<T extends PersonTarget | { departmentId: string } | { claude: true } | null>(
   st: EngineState,
   who: T,
 ): Exclude<T, { personRef: string }> | { personId: string } {
@@ -61,7 +61,8 @@ export const projectOf = (step: Step): ProjectTarget | null =>
 
 /** Una persona di un valore iniziale nell'anteprima: l'id, o il ruolo che la sceglierà. */
 const personShown = (who: unknown): string => {
-  const w = (who ?? {}) as { personId?: string; projectRole?: string };
+  const w = (who ?? {}) as { personId?: string; projectRole?: string; claude?: boolean };
+  if (w.claude === true) return "Claude";
   return w.personId ?? (w.projectRole ? `ruolo:${w.projectRole}` : "");
 };
 
@@ -113,7 +114,8 @@ export function describe(
         ...valori(fields),
       };
       return {
-        preview: { titolo, descrizione, ...progetto, ...rich },
+        // Fetta 4b: chi approva sa che Claude ci lavorerà.
+        preview: { titolo, descrizione, ...progetto, ...rich, ...(step.assignee && "claude" in step.assignee ? { incaricato: "Claude" } : {}) },
         args: {
           title: titolo,
           description: descrizione,

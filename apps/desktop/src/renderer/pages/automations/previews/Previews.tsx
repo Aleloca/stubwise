@@ -99,7 +99,9 @@ export function TaskPreview({ p, words }: { p: SimulationTaskPreview; words: Pre
   const ctx = words;
   const project = useProjectWords();
   const assignee =
-    p.assignedBy === "person"
+    p.assignedBy === "claude"
+      ? t("automations.test.preview.byClaude")
+      : p.assignedBy === "person"
       ? t("automations.test.preview.byPerson", { name: ctx.names.person(p.assigneeId) })
       : p.assignedBy === "department"
         ? t("automations.test.preview.byDepartment", {

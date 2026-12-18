@@ -32,6 +32,7 @@ import {
   canUserSeeTicket,
   createTicket,
   CustomFieldValueError,
+  enqueueAnalysisRun,
   insertDecisionRequest,
   loadPlanWorld,
   loadTaskRefs,
@@ -470,7 +471,9 @@ async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key:
           }
         }
         await record("task", ticket.id);
-        return withFields(done([`${await projectCode(tx, plan.projectId)}-${ticket.number}`], plan.projectId, plan.assignee.reason), await taskOutputs(tx, ticket.id));
+        // Fetta 4b: Claude incaricato fa partire l'analisi, nella stessa transazione.
+        const claudeReason = plan.assignee.by === "claude" ? await startClaudeAnalysis(tx, ticket.id, owner) : undefined;
+        return withFields(done([`${await projectCode(tx, plan.projectId)}-${ticket.number}`], plan.projectId, plan.assignee.reason ?? claudeReason), await taskOutputs(tx, ticket.id));
       }
       case "createMilestone": {
         const p = planMilestone(world, eff, automation, owner, env.now);
@@ -592,7 +595,9 @@ async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key:
           }
         }
         await record("task_update", p.plan.taskId);
-        return done(await codesOf(tx, "task", p.plan.taskId), p.plan.projectId, p.plan.reason);
+        // Fetta 4b: Claude incaricato fa partire l'analisi, nella stessa transazione.
+        const claudeReason = p.plan.startClaude ? await startClaudeAnalysis(tx, p.plan.taskId, owner) : undefined;
+        return done(await codesOf(tx, "task", p.plan.taskId), p.plan.projectId, p.plan.reason ?? claudeReason);
       }
       default:
         return notAvailable();
@@ -829,3 +834,21 @@ async function executeDriveFolder(eff: { path: string; args: Record<string, unkn
   return withFields(done([], projectId, r.existing ? "Il traguardo aveva già la cartella: si usa quella." : undefined), outputs(r.folder.url, r.folder.name));
 }
 
+/**
+ * Sviluppo prodotti, fetta 4b: l'analisi di Claude su una task che il passo gli
+ * ha appena assegnato, accodata nella transazione dell'effetto (con
+ * l'assegnazione, una volta per passo e giro: l'effetto è idempotente). Un
+ * rifiuto non fa fallire il passo: l'assegnazione resta e il registro
+ * dell'esecuzione dice perché il lavoro non è partito.
+ */
+async function startClaudeAnalysis(tx: Tx, ticketId: string, owner: string): Promise<string | undefined> {
+  const r = await enqueueAnalysisRun(tx, { ticketId, requestedByUserId: owner });
+  if (r.ok) return undefined;
+  const why: Record<typeof r.error, string> = {
+    job_in_flight: "c'è già un lavoro di Claude sulla task",
+    correction_held: "c'è una correzione ferma sulla task",
+    blocked_by_open: "la task ha un bloccante aperto",
+    budget_exhausted: "il budget del mese è finito",
+  };
+  return `Claude è incaricato, ma il lavoro non è partito: ${why[r.error]}.`;
+}

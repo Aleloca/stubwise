@@ -76,6 +76,15 @@ export interface PlanWorld {
    * non la vede. Assente = non controllare.
    */
   taskOf?(owner: string, taskId: string): { projectId: string; taskTypeId: string | null } | null;
+  /**
+   * Sviluppo prodotti, fetta 4b: Claude incaricato. Il tipo di task è un'analisi
+   * (`claude_work = 'analysis'`); l'utente di sistema Claude; `runs.start` del
+   * proprietario nel progetto (lancia `forbidden`). Assenti = Claude non si
+   * assegna (`claudeNotHere`).
+   */
+  taskTypeIsAnalysis?(projectId: string, taskTypeId: string): boolean;
+  claudeId?(): string | null;
+  checkStartRuns?(owner: string, projectId: string): void;
   /** Chi deve decidere vede la task (la regola di `canDecideOn`). */
   canDecideOn?(personId: string, taskId: string): boolean;
   /** Chiedere una decisione vuole `tickets.comment` nel progetto, come la rotta. */
@@ -149,12 +158,35 @@ export const refuse = (outcome: EffectOutcome) => ({ ok: false as const, outcome
 export interface AssigneePlan {
   assigneeId: string | null;
   departmentId: string | undefined;
-  by: "person" | "department" | "role" | "none";
+  by: "person" | "department" | "role" | "claude" | "none";
   role: string | null;
   /** La riga d'avviso del registro: nessuno ha il ruolo, la task nasce senza incaricato. */
   reason: string | undefined;
   /** Lo stesso avviso per l'interfaccia (B1). */
   why?: ReasonCode;
+}
+
+/**
+ * Claude incaricato da un'automazione (sviluppo prodotti, fetta 4b;
+ * `docs/invariants/automations.md`): solo su una task di un tipo «analisi»
+ * (`claude_not_analysis`), col `runs.start` del proprietario nel progetto, e
+ * solo dove il mondo lo sa dire (altrimenti `claudeNotHere`). Il lavoro parte
+ * con l'effetto, nella sua transazione.
+ */
+export function claudeAssignment(w: PlanWorld, owner: string, projectId: string, taskTypeId: string | null | undefined): Planned<{ claudeId: string }> {
+  const claudeId = w.claudeId?.() ?? null;
+  if (!w.taskTypeIsAnalysis || !claudeId) {
+    return refuse(failed("invalid_input", { code: "claudeNotHere" }, "Assegnare a Claude da un'automazione non è possibile qui."));
+  }
+  if (!taskTypeId || !w.taskTypeIsAnalysis(projectId, taskTypeId)) {
+    return refuse(failed("invalid_input", { code: "claudeNotAnalysis" }, "Claude si assegna da un'automazione solo a una task di un tipo «analisi»."));
+  }
+  try {
+    w.checkStartRuns?.(owner, projectId);
+  } catch (error) {
+    return refuse(asFailure(w, error, owner));
+  }
+  return { ok: true, plan: { claudeId } };
 }
 
 /**
@@ -168,6 +200,8 @@ export function resolveAssignee(
   projectId: string,
 ): AssigneePlan {
   const firstDepartment = (id: string) => w.person(id)?.departmentIds[0];
+  // Fetta 4b: Claude (i controlli del tipo e di `runs.start` li fa `claudeAssignment`).
+  if (who && "claude" in who) return { assigneeId: w.claudeId?.() ?? null, departmentId: undefined, by: "claude", role: null, reason: undefined };
   // Il dato Persona è già letto dal motore (`resolvePerson`): qui arriva l'id, o vuoto.
   if (who && "personId" in who && !(w.person(who.personId) && !w.person(who.personId)!.isClaude)) {
     return {
@@ -310,8 +344,12 @@ export function planTask(
       ),
     );
   }
-  const assignee = resolveAssignee(w, args.assignee, projectId);
   const rich = eff.args as RichTaskArgs;
+  if (who && "claude" in who) {
+    const claude = claudeAssignment(w, owner, projectId, rich.taskTypeId);
+    if (!claude.ok) return claude;
+  }
+  const assignee = resolveAssignee(w, args.assignee, projectId);
   // Review B1: valori e legami si scrivono con `tickets.edit`, come dalle rotte (niente scalata).
   if ((rich.fields?.length ?? 0) > 0 || rich.parentId || (rich.blockedByIds?.length ?? 0) > 0) {
     try {
@@ -808,14 +846,16 @@ export interface UpdateTaskPlan {
   fields: { key: string; value: unknown }[];
   /** Una riga d'avviso (nessuno col ruolo: l'incaricato non cambia). */
   reason?: string;
+  /** Fetta 4b: l'incaricato è Claude, e il lavoro di analisi parte con l'effetto. */
+  startClaude?: true;
 }
 
-/** «Aggiorna task» (D12): `tickets.edit` del proprietario; mai Claude come incaricato (arriva con la 4b). */
+/** «Aggiorna task» (D12): `tickets.edit` del proprietario; Claude solo su una task «analisi» (fetta 4b, `claudeAssignment`). */
 export function planUpdateTask(w: PlanWorld, eff: ActionEffect, a: Automation, owner: string): Planned<UpdateTaskPlan> {
   const args = eff.args as {
     taskId: string;
     statusId: string | null;
-    assignee: { personId: string } | { projectRole: string } | null;
+    assignee: { personId: string } | { projectRole: string } | { claude: true } | null;
     startDate: { anchor: unknown; days: number } | null;
     dueDate: { anchor: unknown; days: number } | null;
     fields: RichTaskArgs["fields"];
@@ -833,7 +873,13 @@ export function planUpdateTask(w: PlanWorld, eff: ActionEffect, a: Automation, o
   }
   let assigneeId: string | undefined;
   let reason: string | undefined;
-  if (args.assignee) {
+  let startClaude = false;
+  if (args.assignee && "claude" in args.assignee) {
+    const claude = claudeAssignment(w, owner, projectId, taskTypeId);
+    if (!claude.ok) return claude;
+    assigneeId = claude.plan.claudeId;
+    startClaude = true;
+  } else if (args.assignee) {
     const id = personOf(w, args.assignee, projectId);
     const p = id ? w.person(id) : undefined;
     if (p?.isClaude) return refuse(failed("invalid_input", { code: "claudeNotHere" }, "Assegnare a Claude da un'automazione non è ancora possibile."));
@@ -863,6 +909,7 @@ export function planUpdateTask(w: PlanWorld, eff: ActionEffect, a: Automation, o
       dueDate,
       fields: fields.plan,
       ...(reason ? { reason } : {}),
+      ...(startClaude ? { startClaude: true } : {}),
     },
   };
 }
