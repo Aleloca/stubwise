@@ -103,7 +103,7 @@ export const linkExpiredSql = folderLinkExpiredSql(driveFolderLinks);
 export const driveFileUnreadableSql = sql<boolean>`(${driveFiles.unavailable} is not null or exists (
   select 1 from ${driveFolderLinks} fu_l
   where fu_l.id = ${driveFiles.folderLinkId}
-    and ${folderLinkExpiredSql({ accountId: sql`fu_l.account_id`, linkedBy: sql`fu_l.linked_by`, projectId: sql`fu_l.project_id` })}
+    and ${folderLinkExpiredSql({ accountId: sql`fu_l.account_id`, linkedBy: sql`fu_l.linked_by`, projectId: sql`fu_l.project_id`, viaServiceAccount: sql`fu_l.via_service_account` })}
 ))`;
 
 /** Le righe con le aperture (90 giorni, l'ultima) in UNA query, sui file vivi. */
@@ -172,7 +172,7 @@ function toRow(r: Selected, viewer: Viewer, permsOf: (projectId: string) => read
     googleFileId: f.googleFileId,
     googleOwner: f.googleOwner,
     modifiedAt: (f.modifiedAt ?? f.addedAt).toISOString(),
-    folder: r.folderId ? { id: r.folderId, name: r.folderName ?? "", status: r.folderExpired ? "expired" : "ok" } : null,
+    folder: r.folderId ? { id: r.folderId, name: r.folderName ?? "", status: r.folderExpired ? "expired" : "ok", subfolder: f.googleSubfolderName ?? null } : null,
     hidden: f.hidden,
     hiddenBy: f.hidden && f.hiddenAt ? { personId: f.hiddenBy, at: f.hiddenAt.toISOString() } : null,
     unavailable,

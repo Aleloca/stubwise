@@ -1777,5 +1777,47 @@
     ],
     "date": "2026-12-18",
     "note": ""
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/drive/files 200:items[].folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/drive/files/{} 200:folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/drive/files 200:items[].folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/drive/folders/contents 200:files[].folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/drive/files/{} 200:file.folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/drive/files/{}/retry 200:folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/drive/files 201:file.folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/drive/google/files 201:folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/drive/files/{}/hidden 200:folder.subfolder"
+      }
+    ],
+    "date": "2026-12-18",
+    "note": ""
   }
 ]

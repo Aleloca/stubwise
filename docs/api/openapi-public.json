@@ -27019,12 +27019,24 @@
                                       "expired"
                                     ],
                                     "type": "string"
+                                  },
+                                  "subfolder": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "status"
+                                  "status",
+                                  "subfolder"
                                 ],
                                 "type": "object"
                               },
@@ -27939,12 +27951,24 @@
                                 "expired"
                               ],
                               "type": "string"
+                            },
+                            "subfolder": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "status"
+                            "status",
+                            "subfolder"
                           ],
                           "type": "object"
                         },
@@ -28558,12 +28582,24 @@
                                     "expired"
                                   ],
                                   "type": "string"
+                                },
+                                "subfolder": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
                                 }
                               },
                               "required": [
                                 "id",
                                 "name",
-                                "status"
+                                "status",
+                                "subfolder"
                               ],
                               "type": "object"
                             },
@@ -29253,12 +29289,24 @@
                                 "expired"
                               ],
                               "type": "string"
+                            },
+                            "subfolder": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "status"
+                            "status",
+                            "subfolder"
                           ],
                           "type": "object"
                         },
@@ -30109,12 +30157,24 @@
                                 "expired"
                               ],
                               "type": "string"
+                            },
+                            "subfolder": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "status"
+                            "status",
+                            "subfolder"
                           ],
                           "type": "object"
                         },
@@ -63025,12 +63085,24 @@
                                       "expired"
                                     ],
                                     "type": "string"
+                                  },
+                                  "subfolder": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "status"
+                                  "status",
+                                  "subfolder"
                                 ],
                                 "type": "object"
                               },
@@ -63576,12 +63648,24 @@
                                     "expired"
                                   ],
                                   "type": "string"
+                                },
+                                "subfolder": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
                                 }
                               },
                               "required": [
                                 "id",
                                 "name",
-                                "status"
+                                "status",
+                                "subfolder"
                               ],
                               "type": "object"
                             },
@@ -64676,12 +64760,24 @@
                                       "expired"
                                     ],
                                     "type": "string"
+                                  },
+                                  "subfolder": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "status"
+                                  "status",
+                                  "subfolder"
                                 ],
                                 "type": "object"
                               },
@@ -65722,12 +65818,24 @@
                                 "expired"
                               ],
                               "type": "string"
+                            },
+                            "subfolder": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "status"
+                            "status",
+                            "subfolder"
                           ],
                           "type": "object"
                         },

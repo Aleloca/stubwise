@@ -129,7 +129,16 @@ export const driveFileRowSchema = z.object({
   /** L'ultima modifica su Google (un riferimento) o il caricamento. */
   modifiedAt: z.iso.datetime().nullable().default(null),
   /** La cartella collegata da cui viene, se viene da una cartella. */
-  folder: z.object({ id: z.uuid(), name: z.string(), status: z.enum(["ok", "expired"]) }).nullable().default(null),
+  folder: z
+    .object({
+      id: z.uuid(),
+      name: z.string(),
+      status: z.enum(["ok", "expired"]),
+      /** Sviluppo prodotti, fetta 5 (S7): la sottocartella diretta in una cartella del service account («Analisi / nome»). */
+      subfolder: z.string().nullable().default(null),
+    })
+    .nullable()
+    .default(null),
   hidden: z.boolean().default(false),
   hiddenBy: z.object({ personId: personRefSchema.nullable(), at: z.iso.datetime() }).nullable().default(null),
   /**

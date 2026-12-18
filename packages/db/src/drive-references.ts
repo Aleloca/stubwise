@@ -18,6 +18,8 @@ export interface DriveReferenceInput {
   /** La casella che legge il riferimento (B3). */
   googleAccountId: string | null;
   folderLinkId: string | null;
+  /** La sottocartella diretta che lo contiene, in una cartella del service account (0275, S7). */
+  googleSubfolderName?: string | null;
   file: { id: string; name: string; mimeType: string; sizeBytes: number | null; owner: string | null; modifiedAt: Date | null };
   type: "document" | "sheet" | "slides" | "pdf" | "image" | "other";
   /** Il tipo si legge (testo, riassunto): nasce `pending` col suo job, altrimenti `unsupported`. */
@@ -61,6 +63,7 @@ export async function insertDriveReference(db: Db | Tx, input: DriveReferenceInp
         googleOwner: input.file.owner,
         googleAccountId: input.googleAccountId,
         folderLinkId: input.folderLinkId,
+        googleSubfolderName: input.googleSubfolderName ?? null,
         modifiedAt: input.file.modifiedAt,
         addedBy: input.addedBy,
         contentStatus: input.extractable ? "pending" : "unsupported",

@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { changeLog, driveFolderLinks, encrypt, instanceSettings, milestones, projects, type Db } from "@stubwise/db";
+import { changeLog, driveFiles, driveFolderLinks, encrypt, insertDriveReference, instanceSettings, milestones, projects, type Db } from "@stubwise/db";
 import { startTestDb, type TestDb } from "@stubwise/db/testing";
 import type { FetchImpl } from "@stubwise/google";
 import { resetServiceAccountTokenCache } from "@stubwise/notifications";
@@ -244,6 +244,20 @@ describe("la cartella del traguardo (task 7)", () => {
     const m = await milestone(p.id);
     const foreign = await manualLink(other.id);
     expect((await call(adminCookie, "PUT", `/projects/${p.id}/milestones/${m.id}/drive-folder`, { folderLinkId: foreign.id })).statusCode).toBe(404);
+  });
+});
+
+describe("i file di una cartella del service account nel Drive (task 8, S6/S7)", () => {
+  it("si vedono con la loro sottocartella, senza casella, e non scadono per chi li ha chiesti; senza service account sono «accesso perso»", async () => {
+    const p = await project();
+    const [link] = await db.insert(driveFolderLinks).values({ projectId: p.id, googleFolderId: `sa-${randomUUID()}`, name: "Lancio", viaServiceAccount: true }).returning();
+    const file = { id: `g-${randomUUID()}`, name: "Analisi mercato", mimeType: "application/pdf", sizeBytes: 10, owner: null, modifiedAt: new Date() };
+    const id = await insertDriveReference(db, { projectId: p.id, addedBy: null, googleAccountId: null, folderLinkId: link!.id, googleSubfolderName: "Analisi", file, type: "pdf", extractable: false });
+    const item = () => call(adminCookie, "GET", `/projects/${p.id}/drive/files`).then((r) => (r.json() as { items: { id: string; folder: unknown; unavailable: unknown }[] }).items.find((f) => f.id === id)!);
+    expect(await item()).toMatchObject({ folder: { name: "Lancio", status: "ok", subfolder: "Analisi" }, unavailable: null });
+    await configureServiceAccount(false);
+    expect(await item()).toMatchObject({ folder: { status: "expired" } });
+    expect((await db.select().from(driveFiles).where(eq(driveFiles.id, id)))[0]!.googleAccountId).toBeNull();
   });
 });
 
