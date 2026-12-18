@@ -1,4 +1,4 @@
-import { driveFiles, driveFolderLinks, googleAccounts, insertDriveReference, milestones, projects, tombstoneDriveFiles, type Db } from "@stubwise/db";
+import { driveFiles, driveFolderCreations, driveFolderLinks, googleAccounts, insertDriveReference, milestones, projects, tombstoneDriveFiles, type Db } from "@stubwise/db";
 import { DRIVE_FOLDER_MIME, getDriveFile as getGoogleFile, GOOGLE_EXPORT_MIME, GoogleApiError, listDriveFiles as listGoogleFiles, listDriveFolders, missingGoogleScopes, refreshAccessToken, type DriveListedFile } from "@stubwise/google";
 import { loadGoogleAccountCredentials } from "@stubwise/google/credentials";
 import { driveContentKindOf, driveFileTypeOf, googleOpenUrl, type DriveFileRow, type DriveFolderLink, type GoogleFileChoice, type GoogleFolderChoice } from "@stubwise/shared";
@@ -269,7 +269,13 @@ export async function linkGoogleFolder(deps: DriveGoogleDeps, viewer: Viewer, pr
     .from(driveFolderLinks)
     .where(and(eq(driveFolderLinks.googleFolderId, meta.id), eq(driveFolderLinks.viaServiceAccount, true), ne(driveFolderLinks.projectId, projectId)))
     .limit(1);
-  if (parentOf || saLink) throw new DriveError(409, "folder_in_use", "This folder belongs to another project's Drive: link a different folder.");
+  // …né una sottocartella del modello creata dal service account per un altro progetto.
+  const [subOf] = await deps.db
+    .select({ id: driveFolderCreations.id })
+    .from(driveFolderCreations)
+    .where(and(ne(driveFolderCreations.projectId, projectId), eq(driveFolderCreations.status, "done"), sql`${meta.id} = any(${driveFolderCreations.googleSubfolderIds})`))
+    .limit(1);
+  if (parentOf || saLink || subOf) throw new DriveError(409, "folder_in_use", "This folder belongs to another project's Drive: link a different folder.");
   let id: string;
   try {
     const [row] = await deps.db

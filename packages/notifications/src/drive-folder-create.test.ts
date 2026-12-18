@@ -25,6 +25,8 @@ let parentMeta: Record<string, unknown> | number | null = {};
 let googleCalls = 0;
 /** Chiamata dentro la POST di creazione (per simulare ciò che succede mentre Google lavora). */
 let onCreate: (() => Promise<void>) | null = null;
+/** Chiamata a OGNI POST di creazione, col nome della cartella. */
+let onPost: ((name: string) => Promise<void>) | null = null;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const google: FetchImpl = async (input, init) => {
@@ -37,6 +39,7 @@ const google: FetchImpl = async (input, init) => {
       onCreate = null;
       await hook();
     }
+    if (onPost) await onPost((JSON.parse(String(init!.body)) as { name: string }).name);
     if (failCreateAfter !== null && creates >= failCreateAfter) return json({ error: { code: 500, message: "backend" } }, 500);
     creates += 1;
     const body = JSON.parse(String(init!.body)) as { name: string; parents: string[]; appProperties?: Record<string, string> };
@@ -86,6 +89,7 @@ beforeEach(() => {
   parentMeta = {};
   googleCalls = 0;
   onCreate = null;
+  onPost = null;
   recorded.length = 0;
   recordFails = 0;
   resetServiceAccountTokenCache();
@@ -143,8 +147,11 @@ describe("createMilestoneFolder", () => {
     expect(r).toMatchObject({ ok: true });
     expect(childrenOf(PARENT)).toHaveLength(1);
     expect(r.ok && childrenOf(r.folder.googleFolderId)).toEqual(["Analisi", "Documenti", "Offerte"]);
-    const rows = await t.db.select({ status: driveFolderCreations.status, error: driveFolderCreations.error }).from(driveFolderCreations).where(eq(driveFolderCreations.milestoneId, m.id));
+    const rows = await t.db.select({ status: driveFolderCreations.status, error: driveFolderCreations.error, ids: driveFolderCreations.googleSubfolderIds }).from(driveFolderCreations).where(eq(driveFolderCreations.milestoneId, m.id));
     expect(rows.map((x) => x.status).sort()).toEqual(["done", "failed"]);
+    // Le sottocartelle registrate sono TUTTE, anche «Analisi» ritrovata dalla ripresa (review della #228).
+    const subs = [...drive.values()].filter((f) => r.ok && f.parent === r.folder.googleFolderId).map((f) => f.id).sort();
+    expect([...rows.find((x) => x.status === "done")!.ids].sort()).toEqual(subs);
   });
 
   it("richieste insieme per lo stesso traguardo: una cartella sola e un link solo (le altre trovano la creazione in corso o la cartella fatta)", async () => {
@@ -325,6 +332,31 @@ describe("createMilestoneFolder", () => {
 
 });
 
+describe("ultimo giro della verifica della #228", () => {
+  it("2: il battito avanza durante le sottocartelle; una seconda richiesta a metà creazione, dopo «due minuti», riceve `creation_in_progress`", async () => {
+    const m = await milestone();
+    let second: Awaited<ReturnType<typeof create>> | null = null;
+    onPost = async (name) => {
+      // Durante «Analisi» il tempo «passa»: il battito torna indietro di 3 minuti…
+      if (name === "Analisi") await t.db.update(driveFolderCreations).set({ heartbeatAt: new Date(Date.now() - 3 * 60_000) }).where(eq(driveFolderCreations.idempotencyKey, "beating"));
+      // …e il battito dopo «Analisi» lo rinfresca: durante «Documenti» la creazione è viva.
+      if (name === "Documenti" && !second) second = await create(m.id, { key: "intruder" });
+    };
+    expect(await create(m.id, { key: "beating" })).toMatchObject({ ok: true, existing: false });
+    expect(second).toEqual({ ok: false, error: "creation_in_progress" });
+    expect(childrenOf(PARENT)).toHaveLength(1);
+  });
+
+  it("4: una creazione che trova il traguardo già legato dalla vincente risponde `existing` con quella; la sua cartella resta su Google", async () => {
+    const m = await milestone();
+    onCreate = async () => {
+      await t.db.insert(driveFolderLinks).values({ projectId, googleFolderId: `winner-${randomUUID()}`, name: "Vincente", milestoneId: m.id });
+    };
+    expect(await create(m.id)).toMatchObject({ ok: true, existing: true, folder: { name: "Vincente" } });
+    expect(childrenOf(PARENT)).toHaveLength(1);
+  });
+});
+
 describe("recordFolderCreatedByAutomation (review della #228, 7)", () => {
   const entry = async (isApiKey: boolean, isAgent: boolean, milestoneName: string) => {
     // L'utente agente è uno per istanza (Claude, già nel DB): si usa quello.
@@ -355,4 +387,3 @@ describe("recordFolderCreatedByAutomation (review della #228, 7)", () => {
     expect(JSON.stringify(e.data)).toContain("ada:***@");
   });
 });
-

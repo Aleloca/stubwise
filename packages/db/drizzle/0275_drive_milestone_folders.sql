@@ -75,6 +75,9 @@ CREATE TABLE "drive_folder_creations" (
 	-- chiamata a Google; una `pending` col battito più vecchio di 2 minuti è
 	-- abbandonata e si riprende.
 	"heartbeat_at" timestamp with time zone DEFAULT now() NOT NULL,
+	-- Le sottocartelle del modello create o ritrovate (review della #228):
+	-- un collegamento a mano di un altro progetto non le prende.
+	"google_subfolder_ids" text[] DEFAULT '{}' NOT NULL,
 	"finished_at" timestamp with time zone,
 	CONSTRAINT "drive_folder_creations_via_chk" CHECK ("via" IN ('button', 'automation', 'api')),
 	CONSTRAINT "drive_folder_creations_status_chk" CHECK ("status" IN ('pending', 'done', 'failed')),

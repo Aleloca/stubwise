@@ -29,7 +29,8 @@ describe("il catalogo del registro delle modifiche", () => {
     const { readFileSync } = await import("node:fs");
     const proto = readFileSync(new URL("../../../apps/desktop/src/renderer/data/projectSettings/changeTypes.ts", import.meta.url), "utf8");
     // Nel prototipo `projects(...)` è una voce d'ISTANZA (gruppo `projects`, `instance.full_admin`), le altre di progetto.
-    const entries = [...proto.matchAll(/^\s+(settings|tasks|repos|environments|widget|projects)\("([a-z_.]+)"\)/gm)].map((m) => ({ kind: m[2]!, scope: m[1] === "projects" ? "instance" : "project" }));
+    // `drive`: la cartella dei traguardi (sviluppo prodotti, fetta 5).
+    const entries = [...proto.matchAll(/^\s+(settings|tasks|repos|environments|widget|projects|drive)\("([a-z_.]+)"\)/gm)].map((m) => ({ kind: m[2]!, scope: m[1] === "projects" ? "instance" : "project" }));
     const notF5 = new Set(["task.deleted"]);
     const expected = entries.filter((e) => !notF5.has(e.kind)).sort((a, b) => a.kind.localeCompare(b.kind));
     expect(expected.length).toBeGreaterThan(20);

@@ -343,6 +343,17 @@ export async function linkFolder(
     (l) => l.projectId === projectId && l.googleFolderId === googleFolderId,
   );
   if (linked) throw new Error("already_linked");
+  // Sviluppo prodotti, fetta 5 (come il server, review della #228): la madre di un qualunque
+  // progetto, o una cartella del service account di un altro progetto (anche una sua
+  // sottocartella del modello), non si collega a mano.
+  const saOfOther = (id: string) => state.folderLinks.some((l) => l.googleFolderId === id && l.viaServiceAccount && l.projectId !== projectId);
+  const sub = state.serviceAccountFolders.find((f) => f.googleFolderId === googleFolderId);
+  if (
+    state.projectDriveSettings.some((s) => s.parentFolderId === googleFolderId) ||
+    saOfOther(googleFolderId) ||
+    (sub?.parentId != null && saOfOther(sub.parentId))
+  )
+    throw new Error("folder_in_use");
   const link: FolderLink = {
     id: newId("fl"),
     projectId,

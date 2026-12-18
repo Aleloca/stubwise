@@ -266,9 +266,11 @@ async function createAndLink(
     (await createDriveFolder({ accessToken: at, name: m.name, parentId: p.parent, appProperties: { [MILESTONE_PROPERTY]: m.id, [CREATION_PROPERTY]: creationId } }, opts)).id;
   await db.update(driveFolderCreations).set({ googleFolderId, heartbeatAt: new Date() }).where(eq(driveFolderCreations.id, creationId));
   // Le sottocartelle che mancano: rilette PRIMA di ognuna (un'altra creazione può averne fatte nel frattempo).
+  // Si registrano tutte, create o ritrovate: un altro progetto non le collega a mano (review della #228).
+  const subfolderIds: string[] = [];
   for (const name of p.subfolders) {
-    const have = (await listSubfolders({ accessToken: at, parentId: googleFolderId, max: SUBFOLDERS_LIST_MAX }, opts)).some((x) => x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-    if (!have) await createDriveFolder({ accessToken: at, name, parentId: googleFolderId }, opts);
+    const found = (await listSubfolders({ accessToken: at, parentId: googleFolderId, max: SUBFOLDERS_LIST_MAX }, opts)).find((x) => x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    subfolderIds.push(found?.id ?? (await createDriveFolder({ accessToken: at, name, parentId: googleFolderId }, opts)).id);
     await beat();
   }
 
@@ -284,7 +286,7 @@ async function createAndLink(
       let viaServiceAccount = true;
       if (existingLink?.milestoneId === m.id) {
         // Un'altra richiesta l'ha appena legata a questo traguardo: c'era già.
-        await closeDone(tx, creationId, existingLink.id);
+        await closeDone(tx, creationId, existingLink.id, subfolderIds);
         return {
           folder: { linkId: existingLink.id, googleFolderId, name: existingLink.name, url: driveFolderUrl(googleFolderId), viaServiceAccount: existingLink.viaServiceAccount },
           existing: true,
@@ -304,7 +306,7 @@ async function createAndLink(
           .returning({ id: driveFolderLinks.id });
         linkId = link!.id;
       }
-      await closeDone(tx, creationId, linkId);
+      await closeDone(tx, creationId, linkId, subfolderIds);
       const out: MilestoneFolder = { linkId, googleFolderId, name, url: driveFolderUrl(googleFolderId), viaServiceAccount };
       await input.record(tx as unknown as Db, { projectId: input.projectId, folder: out, milestone: m, via: input.via });
       return { folder: out, existing: false };
@@ -314,7 +316,13 @@ async function createAndLink(
     const e = pgError(error);
     // Nel frattempo qualcuno ha legato un'altra cartella al traguardo (il vincolo per NOME):
     // quella su Google resta (Stubwise non cancella mai su Google).
-    if (error instanceof FolderTakenRace || (e?.code === "23505" && e.constraint === "drive_folder_links_milestone_idx")) return { ok: false, error: "milestone_has_folder" };
+    if (error instanceof FolderTakenRace) return { ok: false, error: "milestone_has_folder" };
+    // Nel frattempo un'altra creazione (la vincente) ha legato la SUA cartella al traguardo: l'esito
+    // è quello, `existing` (review della #228). La cartella di questa resta orfana su Google.
+    if (e?.code === "23505" && e.constraint === "drive_folder_links_milestone_idx") {
+      const winner = await folderOfMilestone(db, m.id);
+      return winner ? { ok: true, folder: winner, existing: true } : { ok: false, error: "milestone_has_folder" };
+    }
     // La riga è stata chiusa come abbandonata mentre lavoravamo: l'esito è quello della vincente.
     if (error instanceof CreationLost) {
       const winner = await folderOfMilestone(db, m.id);
@@ -333,10 +341,10 @@ class FolderTakenRace extends Error {}
 class CreationLost extends Error {}
 
 /** La chiusura a `done`, guardata sulla STESSA riga ancora `pending` (review della #228, 2). */
-async function closeDone(tx: Db, creationId: string, linkId: string): Promise<void> {
+async function closeDone(tx: Db, creationId: string, linkId: string, subfolderIds: string[]): Promise<void> {
   const [row] = await tx
     .update(driveFolderCreations)
-    .set({ status: "done", folderLinkId: linkId, finishedAt: new Date() })
+    .set({ status: "done", folderLinkId: linkId, finishedAt: new Date(), googleSubfolderIds: subfolderIds })
     .where(and(eq(driveFolderCreations.id, creationId), eq(driveFolderCreations.status, "pending")))
     .returning({ id: driveFolderCreations.id });
   if (!row) throw new CreationLost();

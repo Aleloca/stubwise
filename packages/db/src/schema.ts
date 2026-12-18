@@ -7608,6 +7608,8 @@ export const driveFolderCreations = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** Il lease (review della #228): aggiornato dopo ogni chiamata a Google; più vecchio di 2 minuti = abbandonata. */
     heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Le sottocartelle del modello create o ritrovate (review della #228): non si collegano a mano da un altro progetto. */
+    googleSubfolderIds: text("google_subfolder_ids").array().notNull().default(sql`'{}'::text[]`),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (table) => [

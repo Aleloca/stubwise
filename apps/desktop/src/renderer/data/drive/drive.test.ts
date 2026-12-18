@@ -416,6 +416,14 @@ describe("Drive: nascondere e cartelle (Review Focus 4)", () => {
     expect(await drive.listFolderLinks(AUD)).toEqual([]);
   });
 
+  it("la madre di un progetto non si collega a mano: `folder_in_use`, come il server (fetta 5)", async () => {
+    await drive.unlinkFolder("fl-aud-cliente");
+    await drive.connectGoogle();
+    state.projectDriveSettings.push({ projectId: "prj-other", parentFolderId: "gfolder-aud-cliente", parentFolderName: "Cliente", subfolders: [] });
+    await rejects(drive.linkFolder(AUD, "gfolder-aud-cliente"), "folder_in_use");
+    expect(await drive.listFolderLinks(AUD)).toEqual([]);
+  });
+
   it("ricollegarla: i file ripartono da zero, con codici nuovi; il cancellato su Google non torna", async () => {
     await drive.unlinkFolder("fl-aud-cliente");
     await rejects(drive.linkFolder(AUD, "gfolder-aud-cliente"), "google_not_connected"); // account scaduto

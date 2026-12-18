@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { driveContentJobs, driveFileChunks, driveFiles, driveFolderLinks, driveOpens, encrypt, googleAccounts, googleWorkspaces, projectMembers, projects, type Db } from "@stubwise/db";
+import { driveContentJobs, driveFileChunks, driveFiles, driveFolderCreations, driveFolderLinks, driveOpens, encrypt, googleAccounts, googleWorkspaces, milestones, projectMembers, projects, type Db } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { startTestDb } from "@stubwise/db/testing";
 import { createFakeEmbeddingClient } from "@stubwise/embeddings";
@@ -319,6 +319,21 @@ describe("sviluppo prodotti, fetta 5: il Drive di un altro progetto non si colle
     const res = await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: saFolder });
     expect(res.json()).toMatchObject({ code: "folder_in_use" });
     expect((await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: manual })).statusCode).toBe(201);
+  });
+
+  it("una sottocartella del modello creata per un altro progetto → 409 `folder_in_use`; nel proprio progetto si collega (ultimo giro della #228)", async () => {
+    const [a, b] = [await project(), await project()];
+    const [m] = await db.insert(milestones).values({ projectId: a.id, name: "Lancio" }).returning();
+    const sub = `sub-${randomUUID()}`;
+    await db.insert(driveFolderCreations).values({ projectId: a.id, milestoneId: m!.id, via: "button", idempotencyKey: randomUUID(), status: "done", googleSubfolderIds: [sub] });
+    metas[sub] = { ...folderMeta, name: "Documenti" };
+    const lead = await person();
+    await addMember(app, a.id, lead.id, "project_lead");
+    await addMember(app, b.id, lead.id, "project_lead");
+    const res = await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: sub });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: "folder_in_use" });
+    expect((await call(lead.headers, "POST", `/projects/${a.id}/drive/google/folders`, { googleFolderId: sub })).statusCode).toBe(201);
   });
 });
 

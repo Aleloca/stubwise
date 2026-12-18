@@ -275,7 +275,9 @@ S1–S7, decisioni del maintainer e dell'orchestratrice). Migrazione 0275.
   Claude dell'altro; un indice unico tiene la madre a un progetto solo anche
   fra due PUT insieme. **E all'inverso**: collegare a MANO la madre di un
   qualunque progetto, o una cartella del service account di un altro
-  progetto, è 409 `folder_in_use`. Per il resto il confine è l'appartenenza
+  progetto, o una sua sottocartella del modello (gli id stanno su
+  `drive_folder_creations.google_subfolder_ids`, anche quelli ritrovati alla
+  ripresa), è 409 `folder_in_use`. Per il resto il confine è l'appartenenza
   del service account ai Drive condivisi: chi lo configura sceglie dove può
   scrivere.
 - **Una creazione sola per traguardo, idempotente** (D11,
@@ -291,7 +293,10 @@ S1–S7, decisioni del maintainer e dell'orchestratrice). Migrazione 0275.
   riprende; la chiusura a `done` è guardata sulla stessa riga ancora
   `pending`, e una creazione ripresa da un'altra non scrive niente: nessuna
   riga orfana blocca il traguardo, e una lenta non si duplica (review della
-  #228). La stessa chiave riprende solo una creazione fallita. Una chiave già
+  #228). Una creazione ripresa che trova il traguardo già legato dalla
+  vincente risponde `existing` con quella; la cartella della perdente resta
+  ORFANA su Google (Stubwise non cancella mai su Google: si toglie a mano). La
+  stessa chiave riprende solo una creazione fallita. Una chiave già
   `done` ridà il suo esito senza Google, ma solo se il suo link c'è ancora ed
   è di quel traguardo.
   Una cartella ritrovata e slegata si RI-LEGA; una legata a un ALTRO
