@@ -162,6 +162,17 @@
   passerebbe per posta ricevuta e il classificatore leggerebbe una richiesta
   della casella come una richiesta fatta a lei. La versione spedita arriva da
   sola con `SENT`.
+- **Il team SOLO in copia di una richiesta ad altri non è lavoro (23 dic
+  2026).** Il prompt di una mail ricevuta mostra `To` e `Cc` con le persone
+  di Stubwise segnate `(team)` (`resolveTeamAddresses`, la regola di
+  `resolveRecipientUserIds`: chi è destinatario e chi è del team non
+  divergono). Quando il `To` ha almeno un indirizzo e nessuno è del team, e
+  in `Cc` ce n'è almeno uno (`teamOnlyInCc`), entra `CC_ONLY_RULE`: niente
+  proposte, salvo una richiesta esplicita anche a una persona del team. Il
+  giudizio resta del modello (una regola dura nel codice perderebbe i casi
+  veri), la condizione la calcola il codice. Un `To` vuoto (copia nascosta,
+  una lista) non la attiva. La classificazione è UNA per tutte le caselle
+  che hanno la mail: «solo in copia» vale per il team, non per la casella.
 - **Scrivere la posta (area 6, F3): bozze di Gmail, invio trattenuto, e
   Claude che PROPONE ma non manda mai.**
   - **Le bozze sono bozze di Gmail** (D7): `mail_drafts` tiene ciò che Gmail

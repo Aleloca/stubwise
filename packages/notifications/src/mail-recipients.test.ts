@@ -3,7 +3,7 @@ import { googleAccounts, googleWorkspaces, users } from "@stubwise/db";
 import { startTestDb, type TestDb } from "@stubwise/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { resolveRecipientUserIds } from "./mail-recipients.js";
+import { resolveRecipientUserIds, resolveTeamAddresses } from "./mail-recipients.js";
 
 /**
  * Area 6, F2 (D4): i destinatari di un'email che sono persone di Stubwise.
@@ -46,5 +46,16 @@ describe("resolveRecipientUserIds", () => {
 
   it("nessun indirizzo: nessuna query, elenco vuoto", async () => {
     expect(await resolveRecipientUserIds(t.db, [])).toEqual([]);
+  });
+});
+
+describe("resolveTeamAddresses (23 dic 2026)", () => {
+  it("segna gli indirizzi di persone di Stubwise (utente o casella), normalizzati; mai Claude né gli sconosciuti", async () => {
+    const team = await resolveTeamAddresses(t.db, ["Ada <ADA@acme.com>", "bruno@acme.com", "sconosciuto@x.it", claudeEmail, ""]);
+    expect([...team].sort()).toEqual(["ada@acme.com", "bruno@acme.com"]);
+  });
+
+  it("nessun indirizzo: insieme vuoto", async () => {
+    expect(await resolveTeamAddresses(t.db, [])).toEqual(new Set());
   });
 });
