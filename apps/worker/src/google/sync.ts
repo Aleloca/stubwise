@@ -199,6 +199,22 @@ export function displayNameOf(raw: string | undefined | null): string | null {
   return name === "" ? null : name;
 }
 
+/**
+ * L'etichetta di Gmail delle BOZZE. Una bozza non è posta: nessuno l'ha
+ * mandata né ricevuta, e non porta `SENT`, quindi senza questo controllo
+ * passerebbe per posta RICEVUTA (il `From` è la casella) e si classificherebbe
+ * come una richiesta fatta al titolare. Succedeva coi client IMAP che salvano
+ * ogni versione della bozza nella cartella Bozze di Gmail (22 dic 2026: una
+ * richiesta della casella a un fornitore diventata una task per la casella).
+ * La versione spedita arriva da sola, con `SENT`, e segue la sua strada.
+ */
+export const GMAIL_DRAFT_LABEL = "DRAFT";
+
+/** Una bozza di Gmail (etichetta `DRAFT`): non entra mai, né ammessa né come contesto. */
+export function isDraft(message: Pick<GmailMessage, "labelIds">): boolean {
+  return message.labelIds.includes(GMAIL_DRAFT_LABEL);
+}
+
 /** L'etichetta di Gmail della posta MANDATA dalla casella. */
 export const GMAIL_SENT_LABEL = "SENT";
 

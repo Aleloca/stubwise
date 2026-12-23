@@ -10596,3 +10596,27 @@ deploy o di un rollback che la tocca.
     ```
   - caddy scende col server. Le bozze scritte da Claude restano bozze (il
     server vecchio le mostra; `provider` è ignorato).
+
+- **«Le bozze di Gmail non sono posta» (23 dic 2026)**: ramo
+  `fix/posta-bozze-fuori`. Il poller trattava una BOZZA (etichetta `DRAFT`,
+  senza `SENT`) come posta RICEVUTA: un client IMAP che salva ogni versione
+  della bozza nella cartella Bozze di Gmail faceva classificare una richiesta
+  scritta DALLA casella a un fornitore come una richiesta fatta ALLA casella,
+  e nasceva una proposta col verso sbagliato. Ora `isDraft`
+  (`apps/worker/src/google/sync.ts`) la tiene fuori prima di tutto
+  (automazioni comprese) e non entra nemmeno come contesto di un thread; la
+  versione spedita arriva da sola con `SENT`. Nessuna migrazione, nessuna env,
+  nessun changeset, API invariata.
+
+  **Ordine**: solo `worker` (senza lavoro vivo, «Worker fail-on-restart»).
+
+  **Dopo il deploy**: le proposte aperte nate da bozze si ignorano (dall'app o
+  dalla rotta `…/ignore`, come la persona); le righe delle bozze già salvate
+  si contano con
+  ```sql
+  select count(*) from email_messages where 'DRAFT' = any(labels);
+  ```
+  e la loro pulizia la decide il maintainer.
+
+  **Rollback**: scendere d'immagine su `worker` è sicuro; le bozze tornano a
+  entrare come prima.
