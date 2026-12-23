@@ -13,7 +13,7 @@ import {
   users,
   type Db,
   ticketRoleNotIn } from "@stubwise/db";
-import { resolveRecipientUserIds, truncateText, userIsFullAdmin } from "@stubwise/notifications";
+import { normalizeAddress, resolveRecipientUserIds, resolveTeamAddresses, truncateText, userIsFullAdmin } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -444,6 +444,37 @@ export function untrusted(text: string): string {
   return text.replace(/<<</g, "‹‹‹").replace(/>>>/g, "›››");
 }
 
+/** Un destinatario visibile della mail; `team` = una persona di Stubwise. */
+export interface MailAddressee {
+  address: string;
+  team: boolean;
+}
+
+/**
+ * Il team è SOLO in copia (23 dic 2026): in `to` c'è almeno un indirizzo e
+ * nessuno è del team, in `cc` almeno uno lo è. Successo in produzione: una
+ * domanda del cliente al suo fornitore del gestionale, con noi in copia, è
+ * diventata una task per noi. `to` vuoto (copia nascosta, una lista) non conta.
+ */
+export function teamOnlyInCc(addressing: { to: readonly MailAddressee[]; cc: readonly MailAddressee[] } | undefined): boolean {
+  if (!addressing || addressing.to.length === 0) return false;
+  return addressing.to.every((a) => !a.team) && addressing.cc.some((a) => a.team);
+}
+
+/** La regola del team solo in copia: fissa, fuori dai delimitatori. */
+export const CC_ONLY_RULE = [
+  "- Addressing: in the To and Cc lines of the email, \"(team)\" marks people of the team that uses this tool.",
+  "  This email is addressed (To) only to people OUTSIDE the team; the team is only in Cc. A question or a request",
+  "  made to the To recipients is THEIR work, not the team's: no proposal for it, even if it is urgent and about a",
+  "  candidate project. Propose something only if the email explicitly asks a team person (by name or address) to do",
+  "  something too. Importance and summary as usual.",
+].join("\n");
+
+function addresseeLine(label: string, list: readonly MailAddressee[]): string | null {
+  if (list.length === 0) return null;
+  return `${label}: ${list.map((a) => `${untrusted(a.address)}${a.team ? " (team)" : ""}`).join(", ")}`;
+}
+
 /** Il prompt. Le istruzioni sono fisse; l'email sta fra i delimitatori. */
 export function buildClassifyV2Prompt(
   lang: Language,
@@ -460,6 +491,13 @@ export function buildClassifyV2Prompt(
      * per scontato un mittente esterno.
      */
     sentByOwner?: boolean;
+    /**
+     * I destinatari visibili (`to` e `cc`), con `team` = una persona di
+     * Stubwise (`resolveTeamAddresses`). Il prompt li mostra; se il team è
+     * SOLO in copia di una richiesta rivolta ad altri, aggiunge la regola
+     * `CC_ONLY_RULE` (23 dic 2026).
+     */
+    addressing?: { to: readonly MailAddressee[]; cc: readonly MailAddressee[] };
     /** Area 8, «Clienti in attesa» (J1): la casella giudicata e i colleghi. */
     reply?: { mailbox: string; colleagues: readonly string[] };
     /** Le proposte ancora aperte di questo thread, per `threadRelation`. */
@@ -518,6 +556,7 @@ export function buildClassifyV2Prompt(
     "  update_ticket {ticketNumber, status?, priority?, assigneeId?}; comment_ticket {ticketNumber, body};",
     "  create_milestone {name, dueDate?}; record_decision {title, decision, ticketNumber?}.",
     "  ticketNumber only from the open tasks listed. No proposal when nothing needs doing.",
+    ...(!sent && teamOnlyInCc(input.addressing) ? [CC_ONLY_RULE] : []),
     `- Write titles, descriptions and the summary in ${language}.`,
     // Il riassunto lo leggono i destinatari di OGNI proposta nata da questa
     // email, che possono non vedere gli altri progetti candidati (punto 10).
@@ -578,6 +617,7 @@ export function buildClassifyV2Prompt(
         ]
       : []),
     `From: ${untrusted(input.from)}${sent ? " (the mailbox owner)" : ""}`,
+    ...[addresseeLine("To", input.addressing?.to ?? []), addresseeLine("Cc", input.addressing?.cc ?? [])].filter((l): l is string => l !== null),
     `Subject: ${untrusted(input.subject ?? "")}`,
     "",
     untrusted(input.text.slice(0, CLASSIFY_TEXT_MAX_CHARS)),
@@ -844,6 +884,11 @@ async function classifyOne(
     ...(message.ccAddresses ?? []),
     owner?.email,
   ]);
+  // Chi, fra `to` e `cc`, è del team (23 dic 2026): il prompt lo mostra, e una
+  // richiesta rivolta solo a esterni col team in copia non diventa lavoro.
+  const team = await resolveTeamAddresses(deps.db, [...message.toAddresses, ...(message.ccAddresses ?? [])]);
+  const addressee = (raw: string): MailAddressee => ({ address: raw, team: team.has(normalizeAddress(raw)) });
+  const addressing = { to: message.toAddresses.map(addressee), cc: (message.ccAddresses ?? []).map(addressee) };
   // «Quale progetto?» già risposta: la persona ha scelto il progetto
   // (`project_id` scritto dalla scelta), e il candidato è solo quello, caricato
   // direttamente: può essere un progetto che vede fuori dai candidati (4 dic 2026).
@@ -895,6 +940,7 @@ async function classifyOne(
     thread: thread.reverse().map((m) => ({ from: m.from, text: (m.text ?? "").slice(0, CLASSIFY_THREAD_MESSAGE_CHARS), owner: isSentByMailbox({ labelIds: m.labels }) })),
     candidates,
     sentByOwner,
+    addressing,
     ...(replyCtx ? { reply: replyCtx } : {}),
     openProposals: openProposals.map((p) => describeOpenProposal(p.classification)),
     closureTargets: closable,

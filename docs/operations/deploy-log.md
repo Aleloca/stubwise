@@ -10620,3 +10620,26 @@ deploy o di un rollback che la tocca.
 
   **Rollback**: scendere d'immagine su `worker` è sicuro; le bozze tornano a
   entrare come prima.
+
+- **«Il team solo in copia non è lavoro» (23 dic 2026)**: ramo
+  `fix/posta-solo-in-copia`. Il prompt della classificazione di una mail
+  ricevuta vedeva solo mittente, oggetto e testo: una domanda del cliente al
+  suo fornitore del gestionale, con le caselle del team in copia, diventava
+  una task per il team. Ora il prompt mostra `To` e `Cc` con le persone di
+  Stubwise segnate `(team)` (`resolveTeamAddresses` in
+  `packages/notifications/src/mail-recipients.ts`, la stessa regola di
+  `resolveRecipientUserIds`), e quando il `To` è tutto esterno e il team è
+  solo in `Cc` (`teamOnlyInCc`) aggiunge `CC_ONLY_RULE`: nessuna proposta,
+  salvo che la mail chieda esplicitamente qualcosa anche a una persona del
+  team. Golden `mail-classify-v2` con due casi nuovi (`cc-fornitore`,
+  `cc-anche-noi`): 3/3 con CLI 2.1.322 e haiku; senza la regola
+  `cc-fornitore` torna a proporre una task. Nessuna migrazione, nessuna env,
+  nessun changeset, API invariata.
+
+  **Ordine**: solo `worker` (senza lavoro vivo, «Worker fail-on-restart»).
+
+  **Dopo il deploy**: le proposte aperte nate da mail col team solo in copia
+  si decidono a mano (la classificazione non si rifà).
+
+  **Rollback**: scendere d'immagine su `worker` è sicuro; il prompt torna
+  quello di prima.

@@ -30,3 +30,26 @@ export async function resolveRecipientUserIds(db: Db, addresses: readonly (strin
     .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), inArray(googleAccounts.email, normalized)));
   return [...new Set([...byUser, ...byMailbox].map((row) => row.id))];
 }
+
+/**
+ * Quali degli indirizzi dati sono persone di Stubwise, con la STESSA regola di
+ * `resolveRecipientUserIds` (email dell'utente o di una sua casella collegata,
+ * mai Claude né una chiave), normalizzati con `normalizeAddress`. La usa la
+ * classificazione della posta per segnare chi, fra `to` e `cc`, è del team
+ * (23 dic 2026: una richiesta rivolta a un esterno col team solo in copia non è
+ * lavoro del team).
+ */
+export async function resolveTeamAddresses(db: Db, addresses: readonly (string | null | undefined)[]): Promise<Set<string>> {
+  const normalized = [...new Set(addresses.map((a) => normalizeAddress(a)).filter((a) => a.includes("@")))];
+  if (normalized.length === 0) return new Set();
+  const byUser = await db
+    .select({ email: users.email })
+    .from(users)
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), inArray(users.email, normalized)));
+  const byMailbox = await db
+    .select({ email: googleAccounts.email })
+    .from(googleAccounts)
+    .innerJoin(users, eq(users.id, googleAccounts.userId))
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), inArray(googleAccounts.email, normalized)));
+  return new Set([...byUser, ...byMailbox].map((row) => normalizeAddress(row.email)));
+}
