@@ -101,6 +101,7 @@ import {
   GMAIL_RESYNC_MAX_MESSAGES,
   GMAIL_RESYNC_QUERY,
   GMAIL_RESYNC_SENT_QUERY,
+  isDraft,
   isSentByMailbox,
   isHistoryExpired,
   maxHistoryId,
@@ -798,6 +799,8 @@ async function ingestThreadContext(
   const insertedIds: string[] = [];
   for (const sibling of thread.messages) {
     if (sibling.id === admittedMessage.id) continue;
+    // Una bozza del thread non è contesto: nessuno l'ha letta né mandata.
+    if (isDraft(sibling)) continue;
     const text = sibling.payload ? extractText(sibling.payload) : "";
     // Un fratello MANDATO dalla casella (etichetta `SENT`) e scritto da una
     // persona entra AMMESSO e in coda, come dal ramo della posta mandata
@@ -894,6 +897,10 @@ async function syncGmail(
     // già con `-from:me`; il percorso incrementale no, e questa riga è l'unica
     // difesa che vale per entrambi.
     seenHistoryId = maxHistoryId(seenHistoryId, metadata.historyId);
+
+    // Una BOZZA non è posta (`isDraft`): né ricevuta né mandata. Fuori prima di
+    // tutto, automazioni comprese; la versione spedita arriverà con `SENT`.
+    if (isDraft(metadata)) continue;
 
     // MANDATA = l'etichetta `SENT` di Gmail, mai il `From` (che si falsifica:
     // `isSentByMailbox`). Un `From` della casella senza `SENT` è posta ricevuta.

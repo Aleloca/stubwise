@@ -2702,6 +2702,48 @@ describe("ingestione della classificazione nuova (F2)", () => {
   });
 });
 
+describe("le BOZZE di Gmail non sono posta (22 dic 2026)", () => {
+  it("una bozza della casella (DRAFT, senza SENT) non entra: niente riga, niente corpo letto, niente classificazione", async () => {
+    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
+    const gmail = fakeGmail({
+      history: { addedMessageIds: ["b1"], historyId: "1010" },
+      messages: { b1: message({ id: "b1", from: `Io <${MAILBOX}>`, to: "fornitore@fornitore.it", labels: ["DRAFT"], body: "Riuscite a mandarci la documentazione?" }) },
+    });
+    const runner = fakeRunner(JSON.stringify({ importance: "high", summary: "", projects: [] }));
+    await pollGoogleOnce({ ...deps(account, gmail), runner });
+    expect(await db.select().from(emailMessages)).toEqual([]);
+    expect(gmail.calls).not.toContain("full:b1");
+    expect(runner.calls).toHaveLength(0);
+    // Il cursore avanza comunque: la bozza non si rilegge al giro dopo.
+    expect((await reload(account.id)).gmailHistoryId).toBe("1010");
+  });
+
+  it("una bozza della casella in un thread GIÀ NOTO resta fuori (non è una risposta mandata)", async () => {
+    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
+    await db.insert(emailMessages).values({ accountId: account.id, gmailMessageId: "ricevuta", threadId: "thread-noto", fromAddress: "c@cliente.com", receivedAt: new Date(), status: "ignored", classificationState: "done" });
+    const gmail = fakeGmail({
+      history: { addedMessageIds: ["b1"], historyId: "1010" },
+      messages: { b1: message({ id: "b1", threadId: "thread-noto", from: `Io <${MAILBOX}>`, labels: ["DRAFT"] }) },
+    });
+    await pollGoogleOnce(deps(account, gmail));
+    const rows = await db.select().from(emailMessages);
+    expect(rows.map((r) => r.gmailMessageId)).toEqual(["ricevuta"]);
+  });
+
+  it("una bozza nel thread di una mail ricevuta non entra come contesto; gli altri fratelli sì", async () => {
+    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
+    const ricevuta = message({ id: "m2", threadId: "t1" });
+    const gmail = fakeGmail({
+      history: { addedMessageIds: ["m2"], historyId: "1010" },
+      messages: { m2: ricevuta },
+      threads: { t1: [message({ id: "m1", threadId: "t1" }), ricevuta, message({ id: "b1", threadId: "t1", from: `Io <${MAILBOX}>`, labels: ["DRAFT"] })] },
+    });
+    await pollGoogleOnce(deps(account, gmail));
+    const ids = (await db.select().from(emailMessages)).map((r) => r.gmailMessageId).sort();
+    expect(ids).toEqual(["m1", "m2"]);
+  });
+});
+
 describe("il giro con la classificazione nuova (F2, task 3)", () => {
   it("la fase 2 usa la classificazione nuova (importanza e stato)", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });

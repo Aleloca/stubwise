@@ -156,6 +156,12 @@
     invitati (audience `event_invitees`, la voce più sotto); le occorrenze
     delle serie e le proposte di prima restano `mailbox_owner`.
 
+- **Una BOZZA di Gmail non è posta (23 dic 2026).** Il poller salta ogni
+  messaggio con l'etichetta `DRAFT` (`isDraft`), nel ramo incrementale, nel
+  resync e nel contesto del thread, prima delle automazioni: senza `SENT`
+  passerebbe per posta ricevuta e il classificatore leggerebbe una richiesta
+  della casella come una richiesta fatta a lei. La versione spedita arriva da
+  sola con `SENT`.
 - **Scrivere la posta (area 6, F3): bozze di Gmail, invio trattenuto, e
   Claude che PROPONE ma non manda mai.**
   - **Le bozze sono bozze di Gmail** (D7): `mail_drafts` tiene ciò che Gmail

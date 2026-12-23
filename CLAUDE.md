@@ -560,6 +560,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Sviluppo prodotti, fetta 5: Drive per traguardo e cartelle del service account» (18 dic 2026; migrazione 0275 additiva: `ADD VALUE` a sé, colonne del service account su `instance_settings`, madre e modello sui progetti, `milestone_id` e `via_service_account` sui legami, `drive_folder_creations`; backup, server poi worker poi caddy; dopo, a mano, il service account in Admin → Integrazioni → Google, aggiunto al Drive condiviso come «Gestore contenuti», e le tre prove della voce; rollback: worker vecchio NON sicuro con automazioni attive che hanno «Crea cartella Google» (prima in pausa, query nella voce), server e caddy insieme sicuri, le cartelle del service account risultano scadute)
   - «Sviluppo prodotti, fetta 7: API e webhook per l'app esterna» (18 dic 2026; migrazione 0278 additiva: CHECK dei tipi allargato, `data_publish_coalesced`, i trigger su traguardi, legami fra task, richieste di decisione, registro, aziende e cartella del traguardo; backup, server poi SUBITO il worker poi caddy; rollback del server NON sicuro finché un webhook ha un tipo nuovo in `events`: prima la pulizia della voce (tipi tolti, consegne ed eventi non smistati cancellati), poi worker, server e caddy insieme)
   - «Sviluppo prodotti, fetta 4b: Claude su task senza codice» (18 dic 2026; migrazioni 0279 e 0280 additive: strada, istruzioni e chi rivede sul tipo di task, `ai_jobs.work_kind`/`automation_run_id`, `task_analysis`, poi a sé la fase `analysis` e lo stato `completed`; backup, server poi SUBITO il worker (uno vecchio prenderebbe un'analisi per un fix) poi caddy; rollback: prima i job di analisi vivi `skipped`, i `completed` riportati `skipped` e le automazioni con Claude incaricato in pausa, con le query della voce; caddy scende col server)
+  - «Le bozze di Gmail non sono posta» (23 dic 2026; solo worker, nessuna migrazione; dopo, le proposte aperte nate da bozze ignorate; rollback d'immagine sicuro)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -586,6 +587,7 @@ una voce ti riguarda.
   - Un file di Google in un'email è un link, mai un allegato (area 6, F5b).
   - Scrivere sul calendario: un gesto, i no prima di Google, la riga dopo il sì, la creazione idempotente (area 6, F4).
   - ⚠️ ECCEZIONE DICHIARATA: il libero/occupato dei colleghi, solo intervalli (area 6, F4).
+  - Una bozza di Gmail (`DRAFT`) non è posta: non entra né ammessa né come contesto (23 dic 2026).
   - Scrivere la posta (area 6, F3): bozze di Gmail, invio trattenuto 10 s senza ritentativi, Annulla che ferma SEMPRE, Claude che propone (`fillMailBody`, sempre B) ma non manda mai.
   - Nessuna scrittura verso Google senza un gesto della persona, e lo stato locale solo dopo il sì di Google (area 6).
     La regola riguarda le caselle delle PERSONE: il service account dell'istanza, che crea le cartelle dei traguardi, ne è fuori per costruzione (sviluppo prodotti, fetta 5, decisione del maintainer).
